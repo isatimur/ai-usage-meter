@@ -23,7 +23,7 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 [CodexBar](https://github.com/steipete/CodexBar) covers far more providers, and has widgets and a Linux app. If you need Cursor, Copilot or other services, use it. This project makes a narrower promise:
 
 - **Local logs first.** Usage and cost come from the logs your tools already write. It does not read browser cookies, and does not need Full Disk Access. It reads your process list only when you click a session, to find that session's terminal.
-- **Network is opt-in and named.** Plan limits (your own login token) and provider status (public pages) each have their own switch, off by default. The table below lists everything it reads.
+- **Network is opt-in and named.** Plan limits (your own login token) and provider status (public pages) each have their own switch, off by default. OpenRouter key usage runs only if you enter a key. The table below lists everything it reads.
 - **It checks the tools, too.** `aium privacy` shows which telemetry, error-report and feedback switches Claude Code, Codex, OpenCode and Gemini CLI have on, and can turn them off with a diff and a backup. [docs/what-tools-send.md](docs/what-tools-send.md) records what Claude Code and Codex sent in one run. It did not test whether the switches stop that traffic.
 - **A status line.** `aium summary --oneline` is built for a shell prompt or the Claude Code `statusLine`.
 - **A Rust core.** Rust library with a C ABI, tested on Linux too. A new tool is one `FileSource` parser.
@@ -32,7 +32,7 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 
 The screenshot uses made-up demo data (`--demo`).
 
-Everything is computed on your Mac from local logs. The cost is an estimate: tokens times public API prices. It is not your bill. On a subscription your bill differs from it.
+Usage and cost are computed on your Mac from local logs. The cost is an estimate: tokens times public API prices. It is not your bill, and on a subscription the bill differs.
 
 ## Architecture
 
@@ -48,7 +48,7 @@ With Homebrew:
 brew install --cask isatimur/tap/ai-usage-meter
 ```
 
-Or download the DMG from the [latest release](https://github.com/isatimur/ai-usage-meter/releases/latest). It is universal (Apple Silicon and Intel), needs macOS 14 or newer, and is signed with a Developer ID and notarized by Apple, so macOS opens it without a warning. Each release lists the SHA-256 of the DMG.
+Or download the DMG from the [latest release](https://github.com/isatimur/ai-usage-meter/releases/latest). It is universal (Apple Silicon and Intel), needs macOS 14 or newer, and is signed with a Developer ID and notarized by Apple, so Gatekeeper accepts it. Each release lists the SHA-256 of the DMG.
 
 The command-line tool: `cargo install --path crates/cli` (binary `aium`).
 
@@ -66,7 +66,7 @@ aium privacy                         # which telemetry and feedback switches are
 
 `aium privacy --disable` shows what it would change (a diff, nothing written). Add `--yes` to apply it. It turns off the telemetry, error-report, survey and feedback switches in each tool's own config, saves a backup next to each file first, and refuses to touch a file it cannot edit safely. Settings has the same button.
 
-`aium privacy` reads your local config and environment. It sends nothing and captures nothing. It shows the switches a tool ships, not what the tool sends: only a traffic capture can show that. For a measured record, see [docs/what-tools-send.md](docs/what-tools-send.md).
+Without `--disable`, `aium privacy` only reads your local config and environment. It sends nothing and captures nothing. It shows the switches a tool ships, not what the tool sends: only a traffic capture can show that. For one recorded capture, see [docs/what-tools-send.md](docs/what-tools-send.md).
 
 `--oneline` is made for a shell prompt or a status line. A trailing `+` on an amount means some models have no price yet. To show it in the Claude Code status line, add this to `~/.claude/settings.json`:
 
@@ -101,13 +101,13 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | `status.claude.com`, `status.openai.com` (public, no login) | Incident line (opt-in) |
 | Process list (`ps`, `lsof`), only when you click a session | Find the terminal that runs that session |
 
-The Claude and Codex login tokens are used for one request each. They are held in memory only and never written to disk or logged. The app also writes: the Obsidian note to the folder you choose, and its own cache.
+The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once per limits poll (every 5 minutes). The app holds them in memory and never writes them to disk or logs them. The app also writes: the Obsidian note to the folder you choose, and its own cache.
 
 ## Plan limits use unofficial endpoints
 
-The limit bars call private, undocumented endpoints of Anthropic and OpenAI, with your own login token. They can change or stop working at any time. Using them may not be allowed by the providers' terms. You decide: the feature has its own switch in Settings.
+The limit bars call private, undocumented endpoints of Anthropic and OpenAI, with your own login token. They can change or stop working at any time. Using them may not be allowed by the providers' terms, and this project has not checked them. The feature has its own switch in Settings. When you turn it on, macOS asks once whether the app may read the "Claude Code-credentials" Keychain item. Choose "Always Allow".
 
-## Not supported yet
+## Not supported
 
 Usage tracking for Gemini, Cursor and other tools. (`aium privacy` already covers Gemini CLI's switches.) A tool that logs to files needs one small parser that implements the `FileSource` trait in `crates/core`. See `CONTRIBUTING.md`.
 
