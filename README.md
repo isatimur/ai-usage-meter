@@ -8,7 +8,7 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 
 - **Tools:** Claude Code, Codex, OpenCode. OpenRouter key usage is optional.
 - **Views:** today, 7 days, month. Totals by tool, model and project. A session list with live sessions.
-- **Plan limits:** the 5-hour and weekly windows for Claude and Codex (opt-in, see below).
+- **Plan limits:** the 5-hour and weekly windows for Claude and Codex (opt-in; read the [warning on unofficial endpoints](#plan-limits-use-unofficial-endpoints) first).
 - **Forecast:** under each limit bar, "at this pace the limit runs out in 1 h 49 min, before the reset", shown only when you are on pace to run out. It is a straight-line estimate.
 - **Daily chart:** one bar per day for the 7-day and month views, with the most expensive day highlighted.
 - **Jump to the terminal:** click a session to open the terminal that runs it. It matches the running `claude` or `codex` process by working directory, then selects the tab (Terminal.app) or brings the owning app forward (iTerm, Ghostty, Warp, VS Code).
@@ -16,24 +16,23 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 - **Alerts (opt-in):** a notification at 75% and 90% of a window, and when the forecast says you will run out. Each alert fires once per window.
 - **Obsidian:** one Markdown note per day, written to a folder you choose.
 - **Privacy check:** Settings and `aium privacy` show which telemetry, sharing and feedback switches are on for Claude Code, Codex, OpenCode and Gemini CLI, and how to turn each off.
-
 - **Provider status (opt-in):** a line in the popover when Claude or OpenAI report an incident, read from their public status pages.
 
 ## How it differs
 
-[CodexBar](https://github.com/steipete/CodexBar) covers far more providers, and has widgets and a Linux app. If you need Cursor, Copilot or 100 other services, use it. This project makes a narrower promise:
+[CodexBar](https://github.com/steipete/CodexBar) covers far more providers, and has widgets and a Linux app. If you need Cursor, Copilot or other services, use it. This project makes a narrower promise:
 
-- **Local logs first.** Usage and cost come from the logs your tools already write. It does not read browser cookies, does not need Full Disk Access, and does not inspect your process list.
-- **Network is opt-in and named.** Plan limits (your own login token) and provider status (public pages) each have their own switch, off by default. The table below lists every source.
-- **It checks the tools, too.** `aium privacy` shows which telemetry, error-report and feedback switches Claude Code, Codex, OpenCode and Gemini CLI have on, and can turn them off with a diff and a backup. [docs/what-tools-send.md](docs/what-tools-send.md) records what two of them sent in one run.
+- **Local logs first.** Usage and cost come from the logs your tools already write. It does not read browser cookies, and does not need Full Disk Access. It reads your process list only when you click a session, to find that session's terminal.
+- **Network is opt-in and named.** Plan limits (your own login token) and provider status (public pages) each have their own switch, off by default. The table below lists everything it reads.
+- **It checks the tools, too.** `aium privacy` shows which telemetry, error-report and feedback switches Claude Code, Codex, OpenCode and Gemini CLI have on, and can turn them off with a diff and a backup. [docs/what-tools-send.md](docs/what-tools-send.md) records what Claude Code and Codex sent in one run. It did not test whether the switches stop that traffic.
 - **A status line.** `aium summary --oneline` is built for a shell prompt or the Claude Code `statusLine`.
-- **A small core.** Rust library with a C ABI, tested on Linux too. A new tool is one `FileSource` parser.
+- **A Rust core.** Rust library with a C ABI, tested on Linux too. A new tool is one `FileSource` parser.
 
 <img src="docs/screenshot.png" alt="The popover with demo data" width="380">
 
 The screenshot uses made-up demo data (`--demo`).
 
-Everything is computed on your Mac from local logs. The cost is an estimate: tokens times public API prices. It is not your bill. On a subscription you pay less.
+Everything is computed on your Mac from local logs. The cost is an estimate: tokens times public API prices. It is not your bill. On a subscription your bill differs from it.
 
 ## Architecture
 
@@ -65,9 +64,9 @@ aium summary --oneline               # today $4.21 · claude $3.10 · codex $1.1
 aium privacy                         # which telemetry and feedback switches are set
 ```
 
-`aium privacy --disable` shows what it would change (a diff, nothing written). Add `--yes` to apply it. It turns off the telemetry, error-report, survey and feedback switches in each tool's own config, saves a backup next to each file first, and refuses to touch a file it cannot edit safely. Settings has the same button. For a measured record of what Claude Code and Codex sent in one run, see [docs/what-tools-send.md](docs/what-tools-send.md).
+`aium privacy --disable` shows what it would change (a diff, nothing written). Add `--yes` to apply it. It turns off the telemetry, error-report, survey and feedback switches in each tool's own config, saves a backup next to each file first, and refuses to touch a file it cannot edit safely. Settings has the same button.
 
-`aium privacy` reads your local config and environment and tells you, for Claude Code, Codex, OpenCode and Gemini CLI, which telemetry, error-report, sharing and feedback switches are on, and how to turn them off. It sends nothing and captures nothing. It shows the switches a tool ships, not what the tool sends: only a traffic capture can show that.
+`aium privacy` reads your local config and environment. It sends nothing and captures nothing. It shows the switches a tool ships, not what the tool sends: only a traffic capture can show that. For a measured record, see [docs/what-tools-send.md](docs/what-tools-send.md).
 
 `--oneline` is made for a shell prompt or a status line. A trailing `+` on an amount means some models have no price yet. To show it in the Claude Code status line, add this to `~/.claude/settings.json`:
 
@@ -100,8 +99,9 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | `~/.codex/auth.json` | Codex plan limits (opt-in) |
 | OpenRouter API key (stored in your Keychain) | OpenRouter key usage (optional) |
 | `status.claude.com`, `status.openai.com` (public, no login) | Incident line (opt-in) |
+| Process list (`ps`, `lsof`), only when you click a session | Find the terminal that runs that session |
 
-Tokens are used for one request each and are never stored or logged.
+The Claude and Codex login tokens are used for one request each. They are held in memory only and never written to disk or logged. The app also writes: the Obsidian note to the folder you choose, and its own cache.
 
 ## Plan limits use unofficial endpoints
 
@@ -109,15 +109,11 @@ The limit bars call private, undocumented endpoints of Anthropic and OpenAI, wit
 
 ## Not supported yet
 
-Gemini, Cursor and other tools. A tool that logs to files needs one small parser that implements the `FileSource` trait in `crates/core`. See `CONTRIBUTING.md`.
-
-## Support the project
-
-If the app saves you time, you can support its development. The sponsor button appears once the maintainer fills in `.github/FUNDING.yml`.
+Usage tracking for Gemini, Cursor and other tools. (`aium privacy` already covers Gemini CLI's switches.) A tool that logs to files needs one small parser that implements the `FileSource` trait in `crates/core`. See `CONTRIBUTING.md`.
 
 ## Credits
 
-Prices come from the [LiteLLM](https://github.com/BerriAI/litellm) price table (MIT). Similar projects worth a look: `ccusage`, CodexBar.
+Prices come from the [LiteLLM](https://github.com/BerriAI/litellm) price table (MIT). Similar projects: [ccusage](https://github.com/ryoppippi/ccusage), [CodexBar](https://github.com/steipete/CodexBar).
 
 ## License
 
