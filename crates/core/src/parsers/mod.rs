@@ -1,8 +1,12 @@
-pub mod claude;
-pub mod codex;
-pub mod opencode;
+mod claude;
+mod codex;
+mod opencode;
 
-use crate::{Tool, UsageEvent};
+pub use claude::{dedupe, discover_claude_files, parse_claude_file};
+pub use codex::{codex_thread_fallback, discover_codex_files, parse_codex_file};
+pub use opencode::read_opencode;
+
+use crate::event::UsageEvent;
 use std::path::{Path, PathBuf};
 
 pub struct ParseOutput {
@@ -20,7 +24,6 @@ pub struct ParseOutput {
 /// need extra clean-up (the Codex thread fallback) stay as named steps in
 /// `Cache::refresh`.
 pub trait FileSource: Sync {
-    fn tool(&self) -> Tool;
     /// Every file that may hold usage under `home`.
     fn discover(&self, home: &Path) -> Vec<PathBuf>;
     /// Events from `from_offset` on, and the offset to continue from next time.

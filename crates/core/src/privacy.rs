@@ -100,12 +100,11 @@ fn toml_value(text: &str, section: &str, key: &str) -> Option<String> {
             current = name.trim();
             continue;
         }
-        if current == section {
-            if let Some((k, v)) = line.split_once('=') {
-                if k.trim() == key {
-                    return Some(v.trim().trim_matches('"').to_string());
-                }
-            }
+        if current == section
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == key
+        {
+            return Some(v.trim().trim_matches('"').to_string());
         }
     }
     None
@@ -126,7 +125,7 @@ fn toml_has_section(text: &str, section: &str) -> bool {
     })
 }
 
-pub fn check(home: &Path, env: &dyn Fn(&str) -> Option<String>) -> Vec<Finding> {
+pub fn check(home: &Path, env: impl Fn(&str) -> Option<String>) -> Vec<Finding> {
     let mut out = Vec::new();
 
     let mut file_env = settings_env(&home.join(".claude/settings.json"));

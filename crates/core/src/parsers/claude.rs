@@ -94,10 +94,6 @@ pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<Parse
 pub struct ClaudeSource;
 
 impl super::FileSource for ClaudeSource {
-    fn tool(&self) -> Tool {
-        Tool::Claude
-    }
-
     fn discover(&self, home: &Path) -> Vec<PathBuf> {
         discover_claude_files(home)
     }

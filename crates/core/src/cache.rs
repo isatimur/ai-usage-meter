@@ -1,12 +1,11 @@
-use crate::aggregate::{list_sessions, summarize, Range, SessionInfo, Summary};
-use crate::parsers::codex::codex_thread_fallback;
-use crate::parsers::opencode::read_opencode;
-use crate::parsers::{file_sources, ParseOutput};
+use crate::aggregate::{Range, SessionInfo, Summary, list_sessions, summarize};
+use crate::parsers::{ParseOutput, file_sources};
+use crate::parsers::{codex_thread_fallback, read_opencode};
 use crate::pricing::PriceTable;
 use crate::{CostSource, Tool, UsageEvent};
-use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use rusqlite::{params, Connection, OptionalExtension};
+use jiff::tz::TimeZone;
+use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -65,7 +64,7 @@ impl Cache {
             .optional()?;
         match stored {
             Some(s) if s != tz => {
-                return Err(format!("cache timezone is {s}, refusing to open with {tz}").into())
+                return Err(format!("cache timezone is {s}, refusing to open with {tz}").into());
             }
             Some(_) => {}
             None => {

@@ -1,7 +1,6 @@
 //! A cache row from a tool this build does not know must never be re-priced or counted as another tool.
 
-use aium_core::cache::Cache;
-use aium_core::pricing::PriceTable;
+use aium_core::{Cache, PriceTable};
 
 const TABLE: &str = r#"{
   "claude-opus-4-5": { "input_cost_per_token": 3e-6, "output_cost_per_token": 15e-6 }

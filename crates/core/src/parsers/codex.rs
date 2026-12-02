@@ -79,7 +79,7 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
                 return Ok(ParseOutput {
                     events: Vec::new(),
                     next_offset: from_offset,
-                })
+                });
             }
         },
     };
@@ -165,10 +165,10 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
                 if !seen_responses.insert(id.to_string()) {
                     continue;
                 }
-                if *start >= from {
-                    if let Some(usage) = payload.get("usage") {
-                        events.extend(make_event(&ctx, v, usage, id.to_string()));
-                    }
+                if *start >= from
+                    && let Some(usage) = payload.get("usage")
+                {
+                    events.extend(make_event(&ctx, v, usage, id.to_string()));
                 }
             }
             _ => {}
@@ -201,10 +201,6 @@ fn collect_rollouts(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 pub struct CodexSource;
 
 impl super::FileSource for CodexSource {
-    fn tool(&self) -> Tool {
-        Tool::Codex
-    }
-
     fn discover(&self, home: &Path) -> Vec<std::path::PathBuf> {
         discover_codex_files(home)
     }

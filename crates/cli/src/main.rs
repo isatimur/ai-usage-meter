@@ -1,6 +1,4 @@
-use aium_core::aggregate::{Range, Totals};
-use aium_core::cache::Cache;
-use aium_core::pricing::PriceTable;
+use aium_core::{Cache, PriceTable, Range, Totals};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -69,7 +67,7 @@ fn line(name: &str, t: &Totals) -> String {
 
 /// "today $4.21 · claude $3.10 · codex $1.11" for shell prompts and status lines.
 /// A trailing "+" marks a cost that misses some unpriced models.
-fn oneline(range: &str, s: &aium_core::aggregate::Summary) -> String {
+fn oneline(range: &str, s: &aium_core::Summary) -> String {
     let money = |t: &Totals| {
         format!(
             "${:.2}{}",
@@ -103,9 +101,11 @@ fn section(title: &str, rows: &BTreeMap<String, Totals>, limit: usize) {
 
 /// Shows what would change. Writes only with `--yes`, after a backup of each file.
 fn run_disable(home: &std::path::Path, yes: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let changes = aium_core::privacy_fix::plan(home).map_err(|p| p.join("\n"))?;
+    let changes = aium_core::plan_privacy_fix(home).map_err(|p| p.join("\n"))?;
     if changes.is_empty() {
-        println!("Nothing to change: the switches I can set are already off, or the tools are not installed.");
+        println!(
+            "Nothing to change: the switches I can set are already off, or the tools are not installed."
+        );
         return Ok(());
     }
     for c in &changes {
@@ -116,13 +116,15 @@ fn run_disable(home: &std::path::Path, yes: bool) -> Result<(), Box<dyn std::err
         println!();
     }
     if !yes {
-        println!("Dry run: nothing was written. Run again with --yes to apply. Each file gets a backup first.");
+        println!(
+            "Dry run: nothing was written. Run again with --yes to apply. Each file gets a backup first."
+        );
         return Ok(());
     }
     let stamp = jiff::ZonedDateTime::now()
         .strftime("%Y%m%d-%H%M%S")
         .to_string();
-    let backups = aium_core::privacy_fix::apply(&changes, &stamp)?;
+    let backups = aium_core::apply_privacy_fix(&changes, &stamp)?;
     for b in &backups {
         println!("Backup: {}", b.display());
     }
@@ -131,7 +133,7 @@ fn run_disable(home: &std::path::Path, yes: bool) -> Result<(), Box<dyn std::err
 }
 
 fn run_privacy() -> Result<(), Box<dyn std::error::Error>> {
-    use aium_core::privacy::{check, State};
+    use aium_core::{PrivacyState, check_privacy};
     let mut json = false;
     let mut disable = false;
     let mut yes = false;
@@ -153,12 +155,14 @@ fn run_privacy() -> Result<(), Box<dyn std::error::Error>> {
     if disable {
         return run_disable(&home, yes);
     }
-    let findings = check(&home, &|k| std::env::var(k).ok());
+    let findings = check_privacy(&home, |k| std::env::var(k).ok());
     if json {
         println!("{}", serde_json::to_string_pretty(&findings)?);
         return Ok(());
     }
-    println!("Telemetry and feedback switches on this Mac (local config only, nothing was sent or captured):\n");
+    println!(
+        "Telemetry and feedback switches on this Mac (local config only, nothing was sent or captured):\n"
+    );
     let mut tool = "";
     for f in &findings {
         if f.tool != tool {
@@ -166,17 +170,19 @@ fn run_privacy() -> Result<(), Box<dyn std::error::Error>> {
             tool = f.tool;
         }
         let status = match (f.state, f.default_on) {
-            (State::Off, _) => "OFF (you turned it off)",
-            (State::On, _) => "ON  (you turned it on)",
-            (State::Default, true) => "ON  (default, not switched off)",
-            (State::Default, false) => "off (default, not configured)",
+            (PrivacyState::Off, _) => "OFF (you turned it off)",
+            (PrivacyState::On, _) => "ON  (you turned it on)",
+            (PrivacyState::Default, true) => "ON  (default, not switched off)",
+            (PrivacyState::Default, false) => "off (default, not configured)",
         };
         println!("  {status:<32} {}  ({})", f.controls, f.setting);
-        if f.state == State::Default && f.default_on {
+        if f.state == PrivacyState::Default && f.default_on {
             println!("  {:<32} to turn off: {}", "", f.how_to_turn_off);
         }
     }
-    println!("\nThis shows the switches a tool ships. It does not show what a tool sends. Only a traffic capture can.");
+    println!(
+        "\nThis shows the switches a tool ships. It does not show what a tool sends. Only a traffic capture can."
+    );
     Ok(())
 }
 

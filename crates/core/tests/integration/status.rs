@@ -1,4 +1,4 @@
-use aium_core::status::{fetch_with, parse, Level, StatusError};
+use aium_core::{StatusError, StatusLevel, fetch_status_with, parse_status};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
@@ -8,32 +8,38 @@ const OK: &str = r#"{"page":{"name":"Claude"},"status":{"indicator":"none","desc
 #[test]
 fn indicator_maps_to_a_level() {
     let level = |i: &str| {
-        parse(&format!(
+        parse_status(&format!(
             r#"{{"status":{{"indicator":"{i}","description":"x"}}}}"#
         ))
         .unwrap()
         .level
     };
-    assert_eq!(level("none"), Level::Operational);
-    assert_eq!(level("minor"), Level::Minor);
-    assert_eq!(level("maintenance"), Level::Minor);
-    assert_eq!(level("major"), Level::Major);
-    assert_eq!(level("critical"), Level::Critical);
+    assert_eq!(level("none"), StatusLevel::Operational);
+    assert_eq!(level("minor"), StatusLevel::Minor);
+    assert_eq!(level("maintenance"), StatusLevel::Minor);
+    assert_eq!(level("major"), StatusLevel::Major);
+    assert_eq!(level("critical"), StatusLevel::Critical);
 }
 
 #[test]
 fn description_is_kept_as_written() {
-    assert_eq!(parse(OK).unwrap().description, "All Systems Operational");
+    assert_eq!(
+        parse_status(OK).unwrap().description,
+        "All Systems Operational"
+    );
 }
 
 #[test]
 fn unknown_or_missing_indicator_is_an_error_not_a_green_badge() {
     assert!(matches!(
-        parse(r#"{"status":{"indicator":"weird"}}"#),
+        parse_status(r#"{"status":{"indicator":"weird"}}"#),
         Err(StatusError::Shape)
     ));
-    assert!(matches!(parse(r#"{"status":{}}"#), Err(StatusError::Shape)));
-    assert!(matches!(parse("not json"), Err(StatusError::Shape)));
+    assert!(matches!(
+        parse_status(r#"{"status":{}}"#),
+        Err(StatusError::Shape)
+    ));
+    assert!(matches!(parse_status("not json"), Err(StatusError::Shape)));
 }
 
 fn serve_once(
@@ -60,8 +66,8 @@ fn serve_once(
 #[test]
 fn fetch_reads_the_status_path_and_sends_no_credentials() {
     let (base, h) = serve_once("200 OK", OK);
-    let s = fetch_with(&base).unwrap();
-    assert_eq!(s.level, Level::Operational);
+    let s = fetch_status_with(&base).unwrap();
+    assert_eq!(s.level, StatusLevel::Operational);
     let req = h.join().unwrap().to_lowercase();
     assert!(req.starts_with("get /api/v2/status.json"));
     assert!(!req.contains("authorization") && !req.contains("cookie"));
@@ -70,5 +76,8 @@ fn fetch_reads_the_status_path_and_sends_no_credentials() {
 #[test]
 fn http_error_is_reported() {
     let (base, _h) = serve_once("503 Service Unavailable", "");
-    assert!(matches!(fetch_with(&base), Err(StatusError::Http(503))));
+    assert!(matches!(
+        fetch_status_with(&base),
+        Err(StatusError::Http(503))
+    ));
 }

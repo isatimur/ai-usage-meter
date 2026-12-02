@@ -1,7 +1,5 @@
-use aium_core::aggregate::Range;
-use aium_core::cache::Cache;
-use aium_core::pricing::PriceTable;
-use std::path::{Path, PathBuf};
+use crate::common::{fixture, ms};
+use aium_core::{Cache, PriceTable, Range};
 
 const TABLE: &str = r#"{
   "claude-opus-4-5": {
@@ -12,17 +10,6 @@ const TABLE: &str = r#"{
     "cache_creation_input_token_cost_above_1hr": 6e-6
   }
 }"#;
-
-fn fixture(kind: &str, name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(kind)
-        .join(name)
-}
-
-fn ms(iso: &str) -> i64 {
-    iso.parse::<jiff::Timestamp>().unwrap().as_millisecond()
-}
 
 fn cache_with_claude_fixture(name: &str) -> Cache {
     let home = std::env::temp_dir().join(format!("aium-sess-{}-{}", name, std::process::id()));

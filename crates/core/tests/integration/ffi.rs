@@ -1,16 +1,18 @@
-use aium_core::ffi::{
+use aium_core::{
     aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage, aium_refresh,
     aium_sessions, aium_summary,
 };
 use serde_json::Value;
-use std::ffi::{c_char, CStr, CString};
+use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
 unsafe fn take(p: *mut c_char) -> Value {
-    assert!(!p.is_null());
-    let v = serde_json::from_str(CStr::from_ptr(p).to_str().unwrap()).unwrap();
-    aium_free(p);
-    v
+    unsafe {
+        assert!(!p.is_null());
+        let v = serde_json::from_str(CStr::from_ptr(p).to_str().unwrap()).unwrap();
+        aium_free(p);
+        v
+    }
 }
 
 fn c(s: &str) -> CString {
