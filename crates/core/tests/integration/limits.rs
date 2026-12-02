@@ -1,5 +1,6 @@
-use aium_core::limits::{
-    fetch_claude_with, fetch_codex_with, parse_claude, parse_codex, LimitsError,
+use crate::common::ms;
+use aium_core::{
+    LimitsError, fetch_claude_with, fetch_codex_with, parse_claude_limits, parse_codex_limits,
 };
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -19,13 +20,9 @@ const CODEX: &str = r#"{"plan_type":"plus","rate_limit":{"allowed":true,"limit_r
 "secondary_window":{"used_percent":74,"limit_window_seconds":604800,"reset_after_seconds":182869,"reset_at":1795040947}},
 "credits":{"has_credits":false,"balance":"0"}}"#;
 
-fn ms(iso: &str) -> i64 {
-    iso.parse::<jiff::Timestamp>().unwrap().as_millisecond()
-}
-
 #[test]
 fn claude_windows_are_session_week_and_scoped_week() {
-    let l = parse_claude(CLAUDE).unwrap();
+    let l = parse_claude_limits(CLAUDE).unwrap();
     let w: Vec<_> = l
         .windows
         .iter()
@@ -43,7 +40,7 @@ fn claude_windows_are_session_week_and_scoped_week() {
 
 #[test]
 fn claude_skips_windows_the_plan_does_not_have() {
-    let l = parse_claude(
+    let l = parse_claude_limits(
         r#"{"five_hour":null,"seven_day":{"utilization":5,"resets_at":null},"limits":[]}"#,
     )
     .unwrap();
@@ -54,7 +51,7 @@ fn claude_skips_windows_the_plan_does_not_have() {
 
 #[test]
 fn codex_windows_and_plan() {
-    let l = parse_codex(CODEX).unwrap();
+    let l = parse_codex_limits(CODEX).unwrap();
     assert_eq!(l.plan.as_deref(), Some("plus"));
     let w: Vec<_> = l
         .windows
@@ -68,11 +65,11 @@ fn codex_windows_and_plan() {
 #[test]
 fn garbage_is_a_bad_response_not_a_panic() {
     assert!(matches!(
-        parse_claude("not json"),
+        parse_claude_limits("not json"),
         Err(LimitsError::BadResponse(_))
     ));
     assert!(matches!(
-        parse_codex("[]"),
+        parse_codex_limits("[]"),
         Err(LimitsError::BadResponse(_))
     ));
 }

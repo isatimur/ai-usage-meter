@@ -1,7 +1,7 @@
 [package]
 name = "aium-cli"
 version = "0.1.7"
-edition = "2021"
+edition = "2024"
 rust-version = "1.89"
 description = "Command-line front end for aium-core."
 license = "MIT"
@@ -10,6 +10,10 @@ publish = false
 [[bin]]
 name = "aium"
 path = "src/main.rs"
+
+[[test]]
+name = "cli"
+path = "tests/cli/mod.rs"
 
 [dependencies]
 aium-core = { path = "../core" }

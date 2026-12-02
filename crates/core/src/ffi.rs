@@ -5,11 +5,11 @@
 
 use crate::aggregate::Range;
 use crate::cache::Cache;
-use crate::openrouter::{fetch_key_usage, DEFAULT_BASE};
+use crate::openrouter::{DEFAULT_BASE, fetch_key_usage};
 use crate::pricing::PriceTable;
 use serde_json::json;
-use std::ffi::{c_char, CStr, CString};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ffi::{CStr, CString, c_char};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -35,7 +35,8 @@ unsafe fn arg(p: *const c_char, what: &str) -> Result<String, String> {
     if p.is_null() {
         return Err(format!("{what} is null"));
     }
-    CStr::from_ptr(p)
+    // SAFETY: the caller promises `p` is a valid NUL-terminated string.
+    unsafe { CStr::from_ptr(p) }
         .to_str()
         .map(str::to_string)
         .map_err(|_| format!("{what} is not valid UTF-8"))
@@ -50,9 +51,10 @@ fn lock() -> std::sync::MutexGuard<'static, Option<Cache>> {
 ///
 /// # Safety
 /// `home` must be null or a valid NUL-terminated string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
-    let home = arg(home, "home");
+    // SAFETY: `home` is null or valid, per this function's contract.
+    let home = unsafe { arg(home, "home") };
     run(move || {
         let home = PathBuf::from(home?);
         let data_dir = home.join("Library/Application Support/ai-usage-meter");
@@ -93,9 +95,10 @@ pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
 ///
 /// # Safety
 /// `range` must be null or a valid NUL-terminated string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_summary(range: *const c_char) -> *mut c_char {
-    let range = arg(range, "range");
+    // SAFETY: `range` is null or valid, per this function's contract.
+    let range = unsafe { arg(range, "range") };
     run(move || {
         let range = range?;
         let parsed = Range::parse(&range)
@@ -111,9 +114,10 @@ pub unsafe extern "C" fn aium_summary(range: *const c_char) -> *mut c_char {
 ///
 /// # Safety
 /// `range` must be null or a valid NUL-terminated string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_sessions(range: *const c_char, limit: u32) -> *mut c_char {
-    let range = arg(range, "range");
+    // SAFETY: `range` is null or valid, per this function's contract.
+    let range = unsafe { arg(range, "range") };
     run(move || {
         let range = range?;
         let parsed = Range::parse(&range)
@@ -139,7 +143,7 @@ fn limits_json(
 ///
 /// # Safety
 /// Each argument must be null or a valid NUL-terminated string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_limits(
     claude_token: *const c_char,
     codex_token: *const c_char,
@@ -149,7 +153,12 @@ pub unsafe extern "C" fn aium_limits(
         if p.is_null() {
             return None;
         }
-        let s = CStr::from_ptr(p).to_str().ok()?.trim().to_string();
+        // SAFETY: `p` is non-null and valid, per this function's contract.
+        let s = unsafe { CStr::from_ptr(p) }
+            .to_str()
+            .ok()?
+            .trim()
+            .to_string();
         (!s.is_empty()).then_some(s)
     };
     let (claude, codex, account) = (opt(claude_token), opt(codex_token), opt(codex_account));
@@ -180,7 +189,7 @@ pub unsafe extern "C" fn aium_limits(
 
 /// Returns `{"date":"YYYY-MM-DD","markdown":"..."}`: today's note for Obsidian.
 /// Call `aium_refresh` first.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_daily_note() -> *mut c_char {
     run(|| {
         let guard = lock();
@@ -196,7 +205,7 @@ pub extern "C" fn aium_daily_note() -> *mut c_char {
 
 /// Returns the monthly budget forecast as JSON, or `{"forecast":null}` when the
 /// budget is not positive. `spent` is this month's estimated cost.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_budget(spent: f64, budget: f64) -> *mut c_char {
     run(|| {
         let now = jiff::ZonedDateTime::now();
@@ -208,7 +217,7 @@ pub extern "C" fn aium_budget(spent: f64, budget: f64) -> *mut c_char {
 
 /// Public status of Claude and OpenAI (no login, no token). Returns
 /// `{"claude": {"level","description"}|{"error"}, "openai": ...}`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_status() -> *mut c_char {
     run(|| {
         let one = |base: &str| match crate::status::fetch_with(base) {
@@ -229,12 +238,12 @@ pub extern "C" fn aium_status() -> *mut c_char {
 
 /// Telemetry and feedback switches of the supported tools, from local config
 /// and the environment only. Returns {"findings": [...]}.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_privacy() -> *mut c_char {
     run(|| {
         let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
         let findings =
-            crate::privacy::check(std::path::Path::new(&home), &|k| std::env::var(k).ok());
+            crate::privacy::check(std::path::Path::new(&home), |k| std::env::var(k).ok());
         Ok(json!({ "findings": findings }).to_string())
     })
 }
@@ -242,7 +251,7 @@ pub extern "C" fn aium_privacy() -> *mut c_char {
 /// Plans (apply = 0) or applies (apply != 0) the privacy changes: telemetry and
 /// feedback switches turned off in each tool's own config. Applying saves a
 /// backup of each file first. Returns {"changes": [...], "backups": [...]}.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_privacy_disable(apply: i32) -> *mut c_char {
     run(|| {
         let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
@@ -265,9 +274,10 @@ pub extern "C" fn aium_privacy_disable(apply: i32) -> *mut c_char {
 ///
 /// # Safety
 /// `key` must be null or a valid NUL-terminated string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_openrouter_key_usage(key: *const c_char) -> *mut c_char {
-    let key = arg(key, "key");
+    // SAFETY: `key` is null or valid, per this function's contract.
+    let key = unsafe { arg(key, "key") };
     run(move || {
         let key = key?;
         if key.trim().is_empty() {
@@ -282,9 +292,10 @@ pub unsafe extern "C" fn aium_openrouter_key_usage(key: *const c_char) -> *mut c
 ///
 /// # Safety
 /// `s` must be null or a pointer returned by this library, freed at most once.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aium_free(s: *mut c_char) {
     if !s.is_null() {
-        drop(CString::from_raw(s));
+        // SAFETY: `s` came from `CString::into_raw` in this library and is freed once.
+        drop(unsafe { CString::from_raw(s) });
     }
 }

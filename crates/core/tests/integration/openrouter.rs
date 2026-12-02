@@ -1,6 +1,4 @@
-use aium_core::openrouter::{
-    fetch_activity_with, fetch_credits_with, fetch_key_usage_with, OpenRouterError,
-};
+use aium_core::{OpenRouterError, fetch_activity_with, fetch_credits_with, fetch_key_usage_with};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -124,7 +122,9 @@ fn parses_credits_and_activity() {
         ),
         (3, 100, 20)
     );
-    assert!(seen.lock().unwrap()[0]
-        .to_lowercase()
-        .starts_with("get /api/v1/activity "));
+    assert!(
+        seen.lock().unwrap()[0]
+            .to_lowercase()
+            .starts_with("get /api/v1/activity ")
+    );
 }

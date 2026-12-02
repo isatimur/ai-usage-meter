@@ -1,6 +1,4 @@
-use aium_core::aggregate::Range;
-use aium_core::cache::Cache;
-use aium_core::pricing::PriceTable;
+use aium_core::{Cache, PriceTable, Range};
 use std::path::{Path, PathBuf};
 
 fn table(input: f64) -> PriceTable {

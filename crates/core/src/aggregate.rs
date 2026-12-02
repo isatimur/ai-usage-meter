@@ -122,7 +122,7 @@ struct SessionAcc {
 }
 
 /// The newest `limit` sessions that have events in `range`, newest first.
-pub(crate) fn list_sessions(
+pub fn list_sessions(
     conn: &Connection,
     tz: &TimeZone,
     range: Range,
@@ -199,7 +199,7 @@ pub(crate) fn list_sessions(
     out
 }
 
-pub(crate) fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) -> Summary {
+pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) -> Summary {
     let (first, today) = range_days(tz, range, now_ms);
 
     let mut stmt = conn

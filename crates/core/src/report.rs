@@ -1,8 +1,8 @@
 //! Markdown daily note for Obsidian.
 
 use crate::aggregate::{SessionInfo, Summary, Totals};
-use jiff::tz::TimeZone;
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 

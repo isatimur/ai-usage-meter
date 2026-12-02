@@ -1,6 +1,5 @@
-use aium_core::aggregate::Range;
-use aium_core::cache::Cache;
-use aium_core::pricing::PriceTable;
+use crate::common::{fixture, ms};
+use aium_core::{Cache, PriceTable, Range};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -16,13 +15,6 @@ const TABLE: &str = r#"{
 
 fn prices() -> PriceTable {
     PriceTable::from_json_str(TABLE).unwrap()
-}
-
-fn fixture(kind: &str, name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(kind)
-        .join(name)
 }
 
 fn new_home(name: &str) -> PathBuf {
@@ -50,10 +42,6 @@ fn put_codex(home: &Path) {
 
 fn open(home: &Path, tz: &str) -> Cache {
     Cache::open(&home.join("cache.db"), tz).unwrap()
-}
-
-fn ms(iso: &str) -> i64 {
-    iso.parse::<jiff::Timestamp>().unwrap().as_millisecond()
 }
 
 const NOW: &str = "2026-11-10T12:00:00Z";

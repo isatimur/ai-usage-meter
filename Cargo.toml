@@ -1,3 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/cli"]
+
+[profile.dev.package."*"]
+debug = "line-tables-only"

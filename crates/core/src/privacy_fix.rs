@@ -109,14 +109,14 @@ fn toml_disable(text: &str, section: &str, key: &str) -> Result<Option<String>, 
         .position(|l| bare(l).starts_with('['))
         .map_or(lines.len(), |i| start + 1 + i);
     for i in start + 1..end {
-        if let Some((k, v)) = bare(&lines[i]).split_once('=') {
-            if k.trim() == key {
-                if v.trim() == "false" {
-                    return Ok(None);
-                }
-                lines[i] = format!("{key} = false");
-                return Ok(Some(lines.join("\n") + "\n"));
+        if let Some((k, v)) = bare(&lines[i]).split_once('=')
+            && k.trim() == key
+        {
+            if v.trim() == "false" {
+                return Ok(None);
             }
+            lines[i] = format!("{key} = false");
+            return Ok(Some(lines.join("\n") + "\n"));
         }
     }
     lines.insert(start + 1, format!("{key} = false"));
