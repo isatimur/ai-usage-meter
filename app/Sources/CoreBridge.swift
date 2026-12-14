@@ -90,6 +90,11 @@ struct ToolLimits: Decodable {
     let plan: String?
     let windows: [LimitWindow]?
     let error: String?
+    /// "expired" (HTTP 401), "forbidden" (HTTP 403) or "other". Only "expired" means the saved login is stale.
+    let kind: String?
+
+    /// True only for an HTTP 401. A 403 or a network error leaves the saved login alone.
+    var isExpiredLogin: Bool { kind == "expired" }
 }
 
 struct LimitsBundle: Decodable {

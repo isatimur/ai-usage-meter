@@ -128,12 +128,35 @@ pub unsafe extern "C" fn aium_sessions(range: *const c_char, limit: u32) -> *mut
     })
 }
 
+/// An error carries a `kind` the app can act on, and a message that names the tool.
+/// "expired" is the only kind that means the saved login is stale.
 fn limits_json(
+    tool: crate::Tool,
     r: Result<crate::limits::ToolLimits, crate::limits::LimitsError>,
 ) -> serde_json::Value {
+    use crate::limits::LimitsError;
+    // The popover already titles each block with the tool, so only the expired message names it.
+    let (name, fix) = match tool {
+        crate::Tool::Claude => (
+            "Claude",
+            "Open Claude Code once so it refreshes its login, then click Refresh. If that fails, sign in again there.",
+        ),
+        crate::Tool::Codex => (
+            "Codex",
+            "Open Codex once so it refreshes its login, or run `codex login`, then click Refresh.",
+        ),
+        crate::Tool::OpenCode | crate::Tool::OpenRouter => (
+            "This tool",
+            "Open it once so it refreshes its login, then click Refresh.",
+        ),
+    };
     match r {
         Ok(l) => serde_json::to_value(l).unwrap_or(serde_json::Value::Null),
-        Err(e) => json!({ "error": e.to_string() }),
+        Err(LimitsError::Unauthorized) => {
+            json!({ "kind": "expired", "error": format!("{name} login expired. {fix}") })
+        }
+        Err(e @ LimitsError::Forbidden) => json!({ "kind": "forbidden", "error": e.to_string() }),
+        Err(e) => json!({ "kind": "other", "error": e.to_string() }),
     }
 }
 
@@ -166,19 +189,22 @@ pub unsafe extern "C" fn aium_limits(
         let (c, x) = std::thread::scope(|s| {
             let c = s.spawn(|| {
                 claude.as_deref().map(|t| {
-                    limits_json(crate::limits::fetch_claude_with(
-                        crate::limits::CLAUDE_BASE,
-                        t,
-                    ))
+                    limits_json(
+                        crate::Tool::Claude,
+                        crate::limits::fetch_claude_with(crate::limits::CLAUDE_BASE, t),
+                    )
                 })
             });
             let x = s.spawn(|| {
                 codex.as_deref().map(|t| {
-                    limits_json(crate::limits::fetch_codex_with(
-                        crate::limits::CODEX_BASE,
-                        t,
-                        account.as_deref().unwrap_or(""),
-                    ))
+                    limits_json(
+                        crate::Tool::Codex,
+                        crate::limits::fetch_codex_with(
+                            crate::limits::CODEX_BASE,
+                            t,
+                            account.as_deref().unwrap_or(""),
+                        ),
+                    )
                 })
             });
             (c.join().ok().flatten(), x.join().ok().flatten())
@@ -297,5 +323,37 @@ pub unsafe extern "C" fn aium_free(s: *mut c_char) {
     if !s.is_null() {
         // SAFETY: `s` came from `CString::into_raw` in this library and is freed once.
         drop(unsafe { CString::from_raw(s) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::limits_json;
+    use crate::Tool;
+    use crate::limits::LimitsError;
+
+    #[test]
+    fn only_a_401_is_an_expired_login() {
+        let v = limits_json(Tool::Claude, Err(LimitsError::Unauthorized));
+        assert_eq!(v["kind"], "expired");
+        assert!(
+            v["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("Claude login expired")
+        );
+        let v = limits_json(Tool::Codex, Err(LimitsError::Unauthorized));
+        let msg = v["error"].as_str().unwrap();
+        assert!(msg.starts_with("Codex login expired") && msg.contains("codex login"));
+        assert!(!msg.contains("Claude"));
+    }
+
+    #[test]
+    fn a_403_and_other_errors_do_not_say_expired() {
+        let v = limits_json(Tool::Claude, Err(LimitsError::Forbidden));
+        assert_eq!(v["kind"], "forbidden");
+        assert!(!v["error"].as_str().unwrap().contains("expired"));
+        let v = limits_json(Tool::Claude, Err(LimitsError::Http(500)));
+        assert_eq!(v["kind"], "other");
     }
 }

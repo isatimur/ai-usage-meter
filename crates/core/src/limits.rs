@@ -18,7 +18,10 @@ pub const CODEX_BASE: &str = "https://chatgpt.com";
 
 #[derive(Debug)]
 pub enum LimitsError {
+    /// HTTP 401: the login was rejected, usually because it expired.
     Unauthorized,
+    /// HTTP 403: the login works but the server refuses this request (plan or access).
+    Forbidden,
     Http(u16),
     Transport(String),
     BadResponse(String),
@@ -27,9 +30,10 @@ pub enum LimitsError {
 impl fmt::Display for LimitsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unauthorized => write!(
+            Self::Unauthorized => write!(f, "the server rejected the login (code 401)"),
+            Self::Forbidden => write!(
                 f,
-                "login expired, open Claude Code or Codex and sign in again"
+                "the server refused the request (code 403). The login may be fine: this can be a plan or access limit"
             ),
             Self::Http(c) => write!(f, "the server answered with code {c}"),
             Self::Transport(e) => write!(f, "cannot reach the server: {e}"),
@@ -151,7 +155,8 @@ fn get(url: &str, headers: &[(&str, String)]) -> Result<String, LimitsError> {
             .body_mut()
             .read_to_string()
             .map_err(|e| LimitsError::Transport(e.to_string())),
-        401 | 403 => Err(LimitsError::Unauthorized),
+        401 => Err(LimitsError::Unauthorized),
+        403 => Err(LimitsError::Forbidden),
         other => Err(LimitsError::Http(other)),
     }
 }

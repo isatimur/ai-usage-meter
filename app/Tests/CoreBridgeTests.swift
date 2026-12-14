@@ -37,6 +37,21 @@ final class CoreBridgeTests: XCTestCase {
         XCTAssertEqual(l.error, "HTTP 401")
     }
 
+    func testToolLimitsErrorKindTellsExpiredFromForbidden() throws {
+        let expired: ToolLimits = try decode(#"{"kind":"expired","error":"Claude login expired."}"#)
+        XCTAssertEqual(expired.kind, "expired")
+        let forbidden: ToolLimits = try decode(#"{"kind":"forbidden","error":"refused (code 403)"}"#)
+        XCTAssertEqual(forbidden.kind, "forbidden")
+        let ok: ToolLimits = try decode(#"{"plan":"plus","windows":[]}"#)
+        XCTAssertNil(ok.kind)
+        // The app marks the saved token expired only for a 401.
+        XCTAssertTrue(expired.isExpiredLogin)
+        XCTAssertFalse(forbidden.isExpiredLogin)
+        XCTAssertFalse(ok.isExpiredLogin)
+        let other: ToolLimits = try decode(#"{"kind":"other","error":"cannot reach the server"}"#)
+        XCTAssertFalse(other.isExpiredLogin)
+    }
+
     func testDayEntryDecodesFromADayTotalsPair() throws {
         let e: DayEntry = try decode(
             #"["2026-11-10",{"input":1,"output":2,"cache_read":3,"cache_write":4,"cost_usd":0.5,"sessions":1,"cost_incomplete":false}]"#)

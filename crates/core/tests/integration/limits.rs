@@ -125,6 +125,22 @@ fn codex_fetch_sends_bearer_and_account_id() {
 }
 
 #[test]
+fn a_403_is_forbidden_not_an_expired_login() {
+    let (base, _) = mock(403, r#"{"error":"forbidden"}"#);
+    let e = fetch_claude_with(&base, "secret-token-123").unwrap_err();
+    assert!(matches!(e, LimitsError::Forbidden));
+    assert!(!e.to_string().contains("secret-token-123"));
+}
+
+#[test]
+fn codex_403_is_forbidden_too() {
+    let (base, _) = mock(403, r#"{"error":"forbidden"}"#);
+    let e = fetch_codex_with(&base, "secret-token-456", "acc-1").unwrap_err();
+    assert!(matches!(e, LimitsError::Forbidden));
+    assert!(!e.to_string().contains("secret-token-456"));
+}
+
+#[test]
 fn rejected_token_is_unauthorized_and_never_echoed() {
     let (base, _) = mock(401, r#"{"error":"expired"}"#);
     let e = fetch_claude_with(&base, "secret-token-123").unwrap_err();
