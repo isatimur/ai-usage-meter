@@ -78,6 +78,61 @@ final class CredentialsTests: XCTestCase {
         XCTAssertNil(cache.usable(now: t0.addingTimeInterval(31 * 60)))
     }
 
+    /// Claude Code refreshed its login inside the wait: the item changed after we stored the token.
+    /// Reading again finds the new token, so the wait must end at once.
+    func testARefreshedKeychainItemEndsTheWaitEarly() {
+        var cache = Credentials.TokenCache()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        cache.store("old", now: t0)
+        cache.markExpired(now: t0.addingTimeInterval(60))
+        let soon = t0.addingTimeInterval(5 * 60)
+        XCTAssertEqual(cache.usable(now: soon, keychainModified: t0.addingTimeInterval(-10)), "old")
+        XCTAssertNil(cache.usable(now: soon, keychainModified: t0.addingTimeInterval(120)))
+    }
+
+    /// An item that changed at the very moment we stored the token is not newer than it.
+    func testAnItemDateEqualToTheStoreTimeDoesNotEndTheWait() {
+        var cache = Credentials.TokenCache()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        cache.store("old", now: t0)
+        cache.markExpired(now: t0.addingTimeInterval(60))
+        XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(120), keychainModified: t0), "old")
+    }
+
+    /// The item changed, the re-read found the same token: the next poll must not read again.
+    func testASecondPollAfterAReReadOfTheSameTokenDoesNotReadAgain() {
+        var cache = Credentials.TokenCache()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let changedAt = t0.addingTimeInterval(120)
+        cache.store("old", now: t0)
+        cache.markExpired(now: t0.addingTimeInterval(60))
+        XCTAssertNil(cache.usable(now: t0.addingTimeInterval(180), keychainModified: changedAt))
+        cache.store("old", now: t0.addingTimeInterval(180))     // the re-read gave the same token
+        XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(480), keychainModified: changedAt), "old")
+    }
+
+    /// The item changed but holds no Claude login any more: look once, not on every poll.
+    func testAReadThatFindsNoLoginIsNotRepeatedForTheSameChange() {
+        var cache = Credentials.TokenCache()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let changedAt = t0.addingTimeInterval(120)
+        cache.store("old", now: t0)
+        cache.markExpired(now: t0.addingTimeInterval(60))
+        XCTAssertTrue(cache.keychainChanged(changedAt))
+        cache.noteRead(now: t0.addingTimeInterval(180))
+        XCTAssertFalse(cache.keychainChanged(changedAt))
+        XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(480), keychainModified: changedAt), "old")
+    }
+
+    /// Without an expiry the cached token is served, whatever the item date says.
+    func testAChangedItemDoesNotDropAGoodToken() {
+        var cache = Credentials.TokenCache()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        cache.store("good", now: t0)
+        XCTAssertFalse(cache.isExpired)
+        XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(60), keychainModified: t0.addingTimeInterval(30)), "good")
+    }
+
     func testANewTokenReplacesTheExpiredOne() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)

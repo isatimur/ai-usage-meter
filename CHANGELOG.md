@@ -4,6 +4,11 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Fixed: a "403" answer was shown as an expired login. It now says the server refused the request and that the login may be fine. Only a "401" says the login expired.
+- Fixed: the "login expired" message named both Claude Code and Codex. Each tool now gets its own message and its own next step.
+- Fixed: after a "login expired" answer the app kept the old Claude token for 30 minutes, even when Claude Code had already refreshed it. The app now notices that the Keychain item changed (without a prompt) and reads the new login at once.
+- Added the macOS status code to the Keychain trace, so a failed read says why.
+
 ## [0.1.7] - 2026-11-26
 
 - Fixed: macOS asked for Keychain access again and again. When the Claude login had expired, the app read the Keychain on every 5-minute poll and found the same expired token each time. It now waits 30 minutes before it reads again, and keeps showing "login expired" in between.

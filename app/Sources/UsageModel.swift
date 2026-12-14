@@ -57,7 +57,7 @@ final class UsageModel: ObservableObject {
             let bundle = try? CoreBridge.limits(
                 claudeToken: claude, codexToken: codex?.token, codexAccount: codex?.account)
             // The saved token expired: read the Keychain again only after a wait, not every poll.
-            if bundle?.claude?.error?.contains("login expired") == true { Credentials.markClaudeTokenExpired() }
+            if bundle?.claude?.isExpiredLogin == true { Credentials.markClaudeTokenExpired() }
             await MainActor.run {
                 self.keychainNote = note
                 if let bundle {

@@ -28,19 +28,41 @@ enum Credentials {
     /// The Claude token, held in memory. When the API says it expired, we keep serving it for
     /// a while instead of reading the Keychain again: Claude Code refreshes the item only
     /// while it runs, so an early re-read finds the same expired token and shows a prompt for nothing.
+    /// The wait ends when the time is up, or sooner when Claude Code changes the Keychain item.
     struct TokenCache {
         private(set) var token: String?
         private var expiredAt: Date?
+        private var storedAt: Date?
         static let holdOff: TimeInterval = 30 * 60
 
+        /// True while the API has rejected the token and we wait before reading the Keychain again.
+        var isExpired: Bool { token != nil && expiredAt != nil }
+
         /// The token to use now, or nil when the Keychain must be read.
-        func usable(now: Date) -> String? {
+        /// `keychainModified` is when the Keychain item last changed. Listing it raises no prompt.
+        /// If Claude Code changed the item after we stored the token, the wait is over:
+        /// the item holds a newer token.
+        func usable(now: Date, keychainModified: Date? = nil) -> String? {
             guard let token else { return nil }
+            if keychainChanged(keychainModified) { return nil }
             if let expiredAt, now >= expiredAt.addingTimeInterval(Self.holdOff) { return nil }
             return token
         }
 
+        /// True when the token is marked expired and the item changed after we last read it.
+        func keychainChanged(_ keychainModified: Date?) -> Bool {
+            guard expiredAt != nil, let keychainModified, let storedAt else { return false }
+            return keychainModified > storedAt
+        }
+
+        /// A read found no login (or was denied). Count it as the last look at the item, so the same
+        /// change does not trigger a read on every poll.
+        mutating func noteRead(now: Date) {
+            storedAt = now
+        }
+
         mutating func store(_ new: String, now: Date) {
+            storedAt = now
             if new == token, expiredAt != nil {
                 expiredAt = now           // same expired token again: wait again
             } else {
@@ -60,14 +82,21 @@ enum Credentials {
     static func claudeAccess() -> ClaudeAccess {
         lock.lock()
         defer { lock.unlock() }
-        if let t = cache.usable(now: Date()) {
+        // While the token is marked expired, look at the item's change date (no prompt).
+        let changed = cache.isExpired ? newestKeychainChange() : nil
+        if let t = cache.usable(now: Date(), keychainModified: changed) {
             trace.debug("claude token served from memory, no keychain read")
             return .token(t)
+        }
+        if cache.keychainChanged(changed) {
+            trace.info("keychain item changed since the token was stored: reading the new login")
         }
         if let until = deniedUntil, until > Date() {
             trace.info("keychain read skipped: access was denied, waiting")
             return .denied
         }
+        // From here on we look at the item again. Remember when, even if no login turns up.
+        cache.noteRead(now: Date())
 
         // Listing attributes never asks for a password.
         let list: [String: Any] = [
@@ -102,7 +131,8 @@ enum Credentials {
             var out: CFTypeRef?
             let status = SecItemCopyMatching(q as CFDictionary, &out)
             if status == errSecSuccess { return out as? Data }
-            // Denied, cancelled, or the keychain is locked.
+            // Denied, cancelled, or the keychain is locked. The code is not a secret.
+            trace.info("keychain item read failed, status \(status)")
             if status != errSecItemNotFound { denied = true }
             return nil
         }
@@ -120,6 +150,20 @@ enum Credentials {
     }
 
     private static let service = "Claude Code-credentials"
+
+    /// When any Claude Code item last changed. Listing attributes never raises a prompt.
+    private static func newestKeychainChange() -> Date? {
+        let list: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var listed: CFTypeRef?
+        guard SecItemCopyMatching(list as CFDictionary, &listed) == errSecSuccess,
+              let rows = listed as? [[String: Any]] else { return nil }
+        return rows.compactMap { $0[kSecAttrModificationDate as String] as? Date }.max()
+    }
 
     /// One keychain item: its account name and when it last changed.
     struct KeychainItem: Equatable {

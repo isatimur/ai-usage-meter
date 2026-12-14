@@ -37,7 +37,8 @@ char *aium_privacy(void);
 char *aium_privacy_disable(int apply);
 
 /* Plan limits. NULL or blank tokens skip that tool. Returns
-   {"claude": <limits>|{"error":..}|null, "codex": ...}. Tokens are used for this
+   {"claude": <limits>|{"kind":"expired|forbidden|other","error":..}|null, "codex": ...}.
+   "expired" means HTTP 401; "forbidden" means HTTP 403. Tokens are used for this
    call only. */
 char *aium_limits(const char *claude_token, const char *codex_token, const char *codex_account);
 
