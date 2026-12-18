@@ -38,15 +38,38 @@ const UPSERT: &str = "INSERT INTO events (tool, dedup_key, ts_ms, day, model, pr
     reasoning = excluded.reasoning, cost_usd = excluded.cost_usd, cost_source = excluded.cost_source \
     WHERE excluded.output > events.output";
 
+fn rebucket(conn: &mut Connection, zone: &TimeZone, tz: &str) -> Result<()> {
+    let tx = conn.transaction()?;
+    let rows: Vec<(i64, i64)> = {
+        let mut stmt = tx.prepare("SELECT rowid, ts_ms FROM events")?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?
+    };
+    {
+        let mut upd = tx.prepare("UPDATE events SET day = ?1 WHERE rowid = ?2")?;
+        for (rowid, ts_ms) in rows {
+            let day = Timestamp::from_millisecond(ts_ms)?
+                .to_zoned_datetime(zone.clone())
+                .date()
+                .to_string();
+            upd.execute(params![day, rowid])?;
+        }
+    }
+    tx.execute("UPDATE meta SET value = ?1 WHERE key = 'tz'", [tz])?;
+    tx.commit()?;
+    Ok(())
+}
+
 impl Cache {
-    /// Opens or creates the cache. The bucket timezone is pinned on first use;
-    /// opening with a different one is an error, so past days never re-bucket.
+    /// Opens or creates the cache. If it was built under another timezone, the
+    /// day buckets are rebuilt from the stored events in one transaction, so no
+    /// event is lost and the numbers are right in the new zone.
     pub fn open(path: &Path, tz: &str) -> Result<Cache> {
         let zone = TimeZone::get(tz)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let conn = Connection::open(path)?;
+        let mut conn = Connection::open(path)?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS events (
                 tool TEXT NOT NULL, dedup_key TEXT NOT NULL, ts_ms INTEGER NOT NULL, day TEXT NOT NULL,
@@ -63,9 +86,7 @@ impl Cache {
             .query_row("SELECT value FROM meta WHERE key = 'tz'", [], |r| r.get(0))
             .optional()?;
         match stored {
-            Some(s) if s != tz => {
-                return Err(format!("cache timezone is {s}, refusing to open with {tz}").into());
-            }
+            Some(s) if s != tz => rebucket(&mut conn, &zone, tz)?,
             Some(_) => {}
             None => {
                 conn.execute("INSERT INTO meta (key, value) VALUES ('tz', ?1)", [tz])?;

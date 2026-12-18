@@ -120,12 +120,34 @@ fn unknown_cost_sets_cost_incomplete() {
 }
 
 #[test]
-fn tz_change_is_rejected() {
+fn tz_change_rebuckets_days_and_keeps_events() {
     let home = new_home("tz");
-    drop(open(&home, "UTC"));
-    let err = Cache::open(&home.join("cache.db"), "Europe/Berlin");
-    assert!(err.is_err());
-    assert!(Cache::open(&home.join("cache.db"), "UTC").is_ok());
+    put_claude(&home, "a.jsonl");
+    let mut c = open(&home, "UTC");
+    c.refresh(&home, &prices()).unwrap();
+    drop(c);
+
+    let zone = "Pacific/Kiritimati";
+    let switched = open(&home, zone);
+    let moved = switched.summary_at(Range::Month, ms(NOW));
+    drop(switched);
+
+    let fresh_home = new_home("tz-fresh");
+    put_claude(&fresh_home, "a.jsonl");
+    let mut fresh = open(&fresh_home, zone);
+    fresh.refresh(&fresh_home, &prices()).unwrap();
+    let expected = fresh.summary_at(Range::Month, ms(NOW));
+
+    assert_eq!(moved.total.input, expected.total.input);
+    assert_eq!(moved.total.output, expected.total.output);
+    assert!(moved.total.output > 0);
+    assert_eq!(moved.by_day, expected.by_day);
+
+    let reopened = open(&home, zone);
+    assert_eq!(
+        reopened.summary_at(Range::Month, ms(NOW)).by_day,
+        expected.by_day
+    );
 }
 
 #[test]

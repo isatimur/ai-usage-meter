@@ -4,6 +4,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Fixed: the cache refused to open after a timezone change, which stopped the app. It now rebuilds the day totals for the new zone and keeps every event.
 - Fixed: a "403" answer was shown as an expired login. It now says the server refused the request and that the login may be fine. Only a "401" says the login expired.
 - Fixed: the "login expired" message named both Claude Code and Codex. Each tool now gets its own message and its own next step.
 - Fixed: after a "login expired" answer the app kept the old Claude token for 30 minutes, even when Claude Code had already refreshed it. The app now notices that the Keychain item changed (without a prompt) and reads the new login at once.
