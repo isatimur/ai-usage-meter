@@ -1,4 +1,4 @@
-use aium_core::{CostSource, UsageEvent, codex_thread_fallback, parse_codex_file};
+use aium_core::{CostSource, PriceTable, UsageEvent, codex_thread_fallback, parse_codex_file};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -110,6 +110,37 @@ fn fallback_only_for_missing_rollouts() {
     assert_eq!(ev[0].cost_source, CostSource::Unknown);
     assert_eq!(ev[0].project, "/b");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+fn gpt_cost(input: u64, cached: u64) -> f64 {
+    let line = format!(
+        r#"{{"timestamp":"2026-11-10T09:00:05.000Z","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"input_tokens":{input},"cached_input_tokens":{cached},"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0,"total_tokens":{input}}},"last_token_usage":{{"input_tokens":{input},"cached_input_tokens":{cached},"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0,"total_tokens":{input}}}}}}}}}"#
+    );
+    let ctx = r#"{"timestamp":"2026-11-10T09:00:01.000Z","type":"turn_context","payload":{"model":"gpt-5.5","cwd":"/w/codex","effort":"high"}}"#;
+    let dir = tmp(&format!("tier-{input}-{cached}"));
+    let path = dir.join("rollout-tier.jsonl");
+    std::fs::write(&path, format!("{ctx}\n{line}\n")).unwrap();
+    let mut ev = parse_codex_file(&path, 0).unwrap().events;
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(ev.len(), 1);
+    PriceTable::bundled().price(&mut ev[0]);
+    ev[0].cost_usd.expect("gpt-5.5 should be priced")
+}
+
+#[test]
+fn codex_prompt_over_272k_counting_cached_pays_long_rates() {
+    // 300K prompt: 200K uncached + 100K cached.
+    let cost = gpt_cost(300_000, 100_000);
+    let want = 200_000.0 * 10e-6 + 100_000.0 * 1e-6;
+    assert!((cost - want).abs() < 1e-9, "{cost} != {want}");
+}
+
+#[test]
+fn codex_prompt_under_272k_pays_base_rates() {
+    // 200K prompt: 150K uncached + 50K cached.
+    let cost = gpt_cost(200_000, 50_000);
+    let want = 150_000.0 * 5e-6 + 50_000.0 * 0.5e-6;
+    assert!((cost - want).abs() < 1e-9, "{cost} != {want}");
 }
 
 #[test]

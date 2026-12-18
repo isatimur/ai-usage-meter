@@ -1,4 +1,4 @@
-use aium_core::{UsageEvent, dedupe, discover_claude_files, parse_claude_file};
+use aium_core::{PriceTable, UsageEvent, dedupe, discover_claude_files, parse_claude_file};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -73,6 +73,43 @@ fn timestamps_are_epoch_millis() {
     let t1 = by_key(&events, "msg_1")[0].ts_ms;
     let t2 = by_key(&events, "msg_2")[0].ts_ms;
     assert_eq!(t2 - t1, 3_600_000 - 1_000);
+}
+
+fn haiku_line(input: u64, cache_read: u64) -> String {
+    format!(
+        r#"{{"type":"assistant","timestamp":"2026-11-10T10:00:00.000Z","sessionId":"s1","cwd":"/w","isSidechain":false,"requestId":"req_1","message":{{"id":"msg_h","model":"claude-haiku-5-5","usage":{{"input_tokens":{input},"output_tokens":0,"cache_read_input_tokens":{cache_read},"cache_creation_input_tokens":0}}}}}}"#
+    )
+}
+
+fn haiku_cost(input: u64, cache_read: u64) -> f64 {
+    let dir = std::env::temp_dir().join(format!(
+        "aium-claude-tier-{}-{}-{}",
+        input,
+        cache_read,
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("s.jsonl");
+    std::fs::write(&path, format!("{}\n", haiku_line(input, cache_read))).unwrap();
+    let mut events = parse_claude_file(&path, 0).unwrap().events;
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(events.len(), 1);
+    PriceTable::bundled().price(&mut events[0]);
+    events[0].cost_usd.expect("haiku-5-5 should be priced")
+}
+
+#[test]
+fn claude_prompt_over_100k_with_cache_reads_pays_long_rates() {
+    let cost = haiku_cost(60_000, 50_000);
+    let want = 60_000.0 * 0.5e-6 + 50_000.0 * 0.05e-6;
+    assert!((cost - want).abs() < 1e-12, "{cost} != {want}");
+}
+
+#[test]
+fn claude_prompt_under_100k_with_cache_reads_pays_base_rates() {
+    let cost = haiku_cost(40_000, 50_000);
+    let want = 40_000.0 * 0.1e-6 + 50_000.0 * 0.01e-6;
+    assert!((cost - want).abs() < 1e-12, "{cost} != {want}");
 }
 
 #[test]
