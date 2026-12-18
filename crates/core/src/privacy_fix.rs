@@ -1,9 +1,3 @@
-//! Turn off the telemetry and feedback switches that are on by default.
-//!
-//! `plan` only reads. `apply` writes, after it saved a backup next to each file
-//! and checked that the file did not change since the plan. Nothing here touches
-//! a shell profile or a file outside the tools' own config.
-
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -12,7 +6,6 @@ use std::path::{Path, PathBuf};
 pub struct Change {
     pub file: PathBuf,
     pub summary: String,
-    /// Lines that go away ("- ...") and lines that appear ("+ ...").
     pub diff: Vec<String>,
     #[serde(skip)]
     before: String,
@@ -20,7 +13,6 @@ pub struct Change {
     after: String,
 }
 
-/// Keys set under "env" in Claude Code's settings.
 const CLAUDE_ENV: &[&str] = &[
     "DISABLE_TELEMETRY",
     "DISABLE_ERROR_REPORTING",
@@ -49,8 +41,6 @@ fn pretty(v: &Value) -> String {
     s
 }
 
-/// Sets `path` (object keys) to `value` in a JSON text. None when nothing
-/// changes. Err when the text is not a JSON object.
 fn json_set(text: &str, path: &[&str], value: Value) -> Result<Option<String>, String> {
     let mut root: Value = if text.trim().is_empty() {
         Value::Object(Map::new())
@@ -77,8 +67,6 @@ fn json_set(text: &str, path: &[&str], value: Value) -> Result<Option<String>, S
     Ok(None)
 }
 
-/// Sets `key = false` under `[section]`. None when it is already false.
-/// Err when the file defines the section in a form this code does not edit.
 fn toml_disable(text: &str, section: &str, key: &str) -> Result<Option<String>, String> {
     let header = format!("[{section}]");
     let inline = |l: &str| {
@@ -190,8 +178,6 @@ pub fn plan(home: &Path) -> Result<Vec<Change>, Vec<String>> {
     }
 }
 
-/// Writes every change. Returns the backup files. Stops at the first problem;
-/// files written before it stay written and keep their backups.
 pub fn apply(changes: &[Change], stamp: &str) -> Result<Vec<PathBuf>, String> {
     let mut backups = Vec::new();
     for c in changes {

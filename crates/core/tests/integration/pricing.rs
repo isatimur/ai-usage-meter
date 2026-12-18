@@ -117,7 +117,6 @@ fn override_file_wins() {
     close(e.cost_usd, 10.0);
 }
 
-// Rates as LiteLLM lists them: Claude Haiku 5.5 (100K) and GPT-5.5 (272K).
 const TIERED: &str = r#"{
   "short-long": {
     "input_cost_per_token": 0.1e-6,
@@ -190,12 +189,10 @@ fn cache_reads_and_writes_count_toward_the_threshold() {
     e.cache_write_5m = 30_000;
     e.cache_write_1h = 10_000;
     e.output = 10;
-    // 100_001 prompt tokens: every component at the long rate.
     let long = 0.5e-6 + 60_000.0 * 0.05e-6 + 30_000.0 * 0.625e-6 + 10_000.0 * 1e-6 + 10.0 * 2.5e-6;
     approx(priced(&t, e.clone()), long);
 
     e.input = 0;
-    // 100_000 prompt tokens: not over, every component at the base rate.
     let short = 60_000.0 * 0.01e-6 + 30_000.0 * 0.125e-6 + 10_000.0 * 0.2e-6 + 10.0 * 0.5e-6;
     approx(priced(&t, e), short);
 }
@@ -246,8 +243,6 @@ fn tier_change_changes_fingerprint() {
     assert_ne!(a.fingerprint(), b.fingerprint());
 }
 
-// Structural checks only: a LiteLLM data refresh may move the exact rates.
-// The exact tier arithmetic is covered by the inline TIERED fixture above.
 fn per_token(t: &PriceTable, model: &str, prompt: u64) -> f64 {
     let mut e = ev(model);
     e.input = prompt;

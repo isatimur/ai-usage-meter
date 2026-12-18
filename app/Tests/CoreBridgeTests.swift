@@ -1,8 +1,6 @@
 import XCTest
 @testable import AIUsageMeter
 
-/// These tests guard the contract between the Rust core and the Swift models:
-/// when a JSON field changes name or type, decoding fails here, not on a user's Mac.
 final class CoreBridgeTests: XCTestCase {
     private func decode<T: Decodable>(_ json: String) throws -> T {
         let d = JSONDecoder()
@@ -10,14 +8,11 @@ final class CoreBridgeTests: XCTestCase {
         return try d.decode(T.self, from: Data(json.utf8))
     }
 
-    // MARK: pure decoding
-
     func testProviderStatusIncidentOnlyWhenThePageSaysSo() throws {
         let ok: ProviderStatus = try decode(#"{"level":"operational","description":"All Systems Operational"}"#)
         XCTAssertFalse(ok.hasIncident)
         let bad: ProviderStatus = try decode(#"{"level":"major","description":"Elevated errors"}"#)
         XCTAssertTrue(bad.hasIncident)
-        // An unreachable page is an error, never an incident.
         let down: ProviderStatus = try decode(#"{"error":"timeout"}"#)
         XCTAssertFalse(down.hasIncident)
     }
@@ -44,7 +39,6 @@ final class CoreBridgeTests: XCTestCase {
         XCTAssertEqual(forbidden.kind, "forbidden")
         let ok: ToolLimits = try decode(#"{"plan":"plus","windows":[]}"#)
         XCTAssertNil(ok.kind)
-        // The app marks the saved token expired only for a 401.
         XCTAssertTrue(expired.isExpiredLogin)
         XCTAssertFalse(forbidden.isExpiredLogin)
         XCTAssertFalse(ok.isExpiredLogin)
@@ -64,14 +58,10 @@ final class CoreBridgeTests: XCTestCase {
         XCTAssertEqual(CoreError.message("boom").errorDescription, "boom")
     }
 
-    // MARK: the real Rust core
-
-    /// The core keeps one cache per process, so every test shares one home.
     private static let home: String = {
         let dir = NSTemporaryDirectory() + "aium-swift-tests-\(getpid())"
         let logs = dir + "/.claude/projects/-w-proj"
         try? FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
-        // Timestamps are "now" so the event is inside every range, today or in a year.
         let now = ISO8601DateFormatter().string(from: Date())
         let line = """
         {"type":"assistant","timestamp":"\(now)","sessionId":"swift-s1","cwd":"/work/proj","isSidechain":false,\

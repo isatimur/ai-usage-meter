@@ -1,13 +1,4 @@
 #!/bin/sh
-# Builds the universal app and packs it into a DMG: dist/AIUsageMeter-<version>.dmg
-#
-# Local test build (ad-hoc signature, no notarization):
-#   scripts/package.sh
-# Release build (Developer ID signature, notarized, stapled):
-#   AIUM_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
-#   AIUM_NOTARY_PROFILE="your-notarytool-profile" scripts/package.sh
-# Create the notary profile once with:
-#   xcrun notarytool store-credentials your-notarytool-profile
 set -e
 cd "$(dirname "$0")/.."
 
@@ -36,6 +27,5 @@ else
   echo "Not notarized: set AIUM_SIGN_IDENTITY and AIUM_NOTARY_PROFILE for a release build."
 fi
 
-# Run from dist/ so the file holds a bare name and `shasum -c` works where the DMG is downloaded.
 (cd dist && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
 echo "Packed: $DMG"

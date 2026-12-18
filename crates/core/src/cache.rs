@@ -11,15 +11,12 @@ use std::path::Path;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// OpenCode rows are re-read from this far before the high-water mark,
-/// because a message keeps growing while it streams.
 const OPENCODE_OVERLAP_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct RefreshStats {
     pub bytes_read: u64,
     pub events_added: usize,
-    /// Files or sources that failed and were skipped; the refresh went on without them.
     pub errors: Vec<String>,
 }
 
@@ -39,8 +36,6 @@ const UPSERT: &str = "INSERT INTO events (tool, dedup_key, ts_ms, day, model, pr
     WHERE excluded.output > events.output";
 
 impl Cache {
-    /// Opens or creates the cache. The bucket timezone is pinned on first use;
-    /// opening with a different one is an error, so past days never re-bucket.
     pub fn open(path: &Path, tz: &str) -> Result<Cache> {
         let zone = TimeZone::get(tz)?;
         if let Some(dir) = path.parent() {
@@ -74,9 +69,6 @@ impl Cache {
         Ok(Cache { conn, tz: zone })
     }
 
-    /// Like `open`, but an existing cache keeps the timezone it was created with
-    /// (so travelling or a system timezone change never locks the app out).
-    /// `default_tz` is used only when the cache is new.
     pub fn open_pinned(path: &Path, default_tz: &str) -> Result<Cache> {
         let stored: Option<String> = if path.exists() {
             Connection::open(path).ok().and_then(|c| {
@@ -89,8 +81,6 @@ impl Cache {
         Self::open(path, stored.as_deref().unwrap_or(default_tz))
     }
 
-    /// One bad file or source never stops the rest: failures are collected in
-    /// `RefreshStats::errors` and the refresh continues.
     pub fn refresh(&mut self, home: &Path, prices: &PriceTable) -> Result<RefreshStats> {
         let mut stats = RefreshStats::default();
 
@@ -130,7 +120,6 @@ impl Cache {
         list_sessions(&self.conn, &self.tz, range, now_ms, limit)
     }
 
-    /// The local date (`YYYY-MM-DD`, in the cache's timezone) that contains `now_ms`.
     pub fn local_date_at(&self, now_ms: i64) -> String {
         Timestamp::from_millisecond(now_ms)
             .expect("valid now")
@@ -139,7 +128,6 @@ impl Cache {
             .to_string()
     }
 
-    /// Markdown note for the local day that contains `now_ms`.
     pub fn daily_note_at(&self, now_ms: i64) -> String {
         crate::report::daily_note(
             &self.local_date_at(now_ms),
@@ -214,7 +202,6 @@ impl Cache {
         };
         if let Ok(mut events) = codex_thread_fallback(&db, &known) {
             for ev in &mut events {
-                // A thread total is many requests, not one long prompt.
                 prices.price_flat(ev);
             }
             stats.events_added += self.upsert(&events)?;
@@ -257,12 +244,6 @@ impl Cache {
         Ok(())
     }
 
-    /// Prices stored events again. Unpriced events always get another try (new
-    /// model in the table, or an override added later). When the price table
-    /// differs from the one used last time, events we priced ourselves
-    /// (`Computed`) are recalculated too. Costs the tool wrote itself (`Stored`)
-    /// are never touched. Approximate Codex thread fallbacks are priced once, at
-    /// base rates, when they are added, and are not repriced here.
     fn reprice(&mut self, prices: &PriceTable) -> Result<()> {
         let fp = prices.fingerprint();
         let last: Option<String> = self
@@ -298,7 +279,6 @@ impl Cache {
             ))?;
             let rows = stmt.query_map([], |r| {
                 let tool: String = r.get(1)?;
-                // A row from a tool this build does not know is skipped, never counted as Claude.
                 let Some(tool) = Tool::parse(&tool) else {
                     return Ok(None);
                 };

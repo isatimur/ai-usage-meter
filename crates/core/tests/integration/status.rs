@@ -2,7 +2,6 @@ use aium_core::{StatusError, StatusLevel, fetch_status_with, parse_status};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-// Shape copied from the real Claude status page (2026-11-23), trimmed.
 const OK: &str = r#"{"page":{"name":"Claude"},"status":{"indicator":"none","description":"All Systems Operational"}}"#;
 
 #[test]

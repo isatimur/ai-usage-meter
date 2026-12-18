@@ -9,7 +9,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(Credentials.claudeToken(in: d), "tok-1")
     }
 
-    /// A second keychain item can hold other logins only (MCP servers, for example).
     func testAnItemWithoutAClaudeLoginGivesNoToken() {
         XCTAssertNil(Credentials.claudeToken(in: blob(#"{"mcpOAuth":{"x":{}}}"#)))
         XCTAssertNil(Credentials.claudeToken(in: blob(#"{"claudeAiOauth":{"accessToken":""}}"#)))
@@ -37,8 +36,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(Credentials.pickClaudeToken(items) { data[$0.account] }, "good")
     }
 
-    /// Every item read can raise a macOS prompt. Once an account has held the login,
-    /// read it first and leave the other items alone.
     func testTheAccountThatWorkedIsReadFirstAndTheOthersAreNotTouched() {
         let items: [Credentials.KeychainItem] = [
             .init(account: "unknown", modified: Date(timeIntervalSince1970: 300)),
@@ -67,8 +64,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(reads, ["b", "a"])
     }
 
-    /// Claude Code refreshes its login only while it runs. An expired token stays in the
-    /// Keychain, so reading it again every poll only repeats the prompt.
     func testAnExpiredTokenIsNotReadFromTheKeychainAgainForAWhile() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -78,8 +73,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertNil(cache.usable(now: t0.addingTimeInterval(31 * 60)))
     }
 
-    /// Claude Code refreshed its login inside the wait: the item changed after we stored the token.
-    /// Reading again finds the new token, so the wait must end at once.
     func testARefreshedKeychainItemEndsTheWaitEarly() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -90,7 +83,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertNil(cache.usable(now: soon, keychainModified: t0.addingTimeInterval(120)))
     }
 
-    /// An item that changed at the very moment we stored the token is not newer than it.
     func testAnItemDateEqualToTheStoreTimeDoesNotEndTheWait() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -99,7 +91,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(120), keychainModified: t0), "old")
     }
 
-    /// The item changed, the re-read found the same token: the next poll must not read again.
     func testASecondPollAfterAReReadOfTheSameTokenDoesNotReadAgain() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -107,11 +98,10 @@ final class CredentialsTests: XCTestCase {
         cache.store("old", now: t0)
         cache.markExpired(now: t0.addingTimeInterval(60))
         XCTAssertNil(cache.usable(now: t0.addingTimeInterval(180), keychainModified: changedAt))
-        cache.store("old", now: t0.addingTimeInterval(180))     // the re-read gave the same token
+        cache.store("old", now: t0.addingTimeInterval(180))
         XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(480), keychainModified: changedAt), "old")
     }
 
-    /// The item changed but holds no Claude login any more: look once, not on every poll.
     func testAReadThatFindsNoLoginIsNotRepeatedForTheSameChange() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -124,7 +114,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(480), keychainModified: changedAt), "old")
     }
 
-    /// Without an expiry the cached token is served, whatever the item date says.
     func testAChangedItemDoesNotDropAGoodToken() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -142,7 +131,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(cache.usable(now: t0.addingTimeInterval(41 * 60)), "new")
     }
 
-    /// Reading the Keychain gave the same expired token: wait again, do not ask every poll.
     func testTheSameExpiredTokenStartsANewWait() {
         var cache = Credentials.TokenCache()
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -165,7 +153,6 @@ final class CredentialsTests: XCTestCase {
         XCTAssertNil(Credentials.securityToolData(Data("\n".utf8)))
     }
 
-    /// `security -w` prints hex when the data holds a non-ASCII byte or a newline.
     func testHexOutputIsDecoded() {
         XCTAssertEqual(Credentials.securityToolData(Data("7b2261223a22c3a9227d\n".utf8)),
                        Data(#"{"a":"é"}"#.utf8))

@@ -35,7 +35,6 @@ fn claude_settings_keep_order_and_other_keys() {
     )
     .unwrap();
     let changes = plan_privacy_fix(&h).unwrap();
-    // plan_privacy_fix() alone writes nothing
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         r#"{"zeta":1,"env":{"KEEP":"yes"},"alpha":{"deep":[1,2]}}"#
@@ -60,7 +59,6 @@ fn claude_settings_keep_order_and_other_keys() {
         state(&h, "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"),
         PrivacyState::Off
     );
-    // the switch that also stops updates stays untouched
     assert_eq!(
         state(&h, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"),
         PrivacyState::Default

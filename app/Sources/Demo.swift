@@ -1,7 +1,5 @@
 import Foundation
 
-/// `--demo` fills the app with made-up numbers. Used for README screenshots, so
-/// no real project name or amount ever leaves the machine.
 enum Demo {
     private static func totals(_ out: Int, _ cost: Double, _ sessions: Int) -> String {
         #"{"input":\#(out * 40),"output":\#(out),"cache_read":\#(out * 300),"cache_write":\#(out * 20),"cost_usd":\#(cost),"sessions":\#(sessions),"cost_incomplete":false}"#

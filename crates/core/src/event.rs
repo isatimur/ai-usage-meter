@@ -50,7 +50,6 @@ impl CostSource {
     }
 }
 
-/// `input` is uncached input only.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct UsageEvent {
     pub tool: Tool,

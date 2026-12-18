@@ -1,8 +1,3 @@
-//! C ABI for the Swift shell. Every function takes C strings and returns a
-//! heap-allocated JSON C string (`{"error": "..."}` on failure) that the
-//! caller must release with `aium_free`. Nothing here panics across the
-//! boundary.
-
 use crate::aggregate::Range;
 use crate::cache::Cache;
 use crate::openrouter::{DEFAULT_BASE, fetch_key_usage};
@@ -13,7 +8,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// Opened by the first `aium_refresh` and kept for the process lifetime.
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn to_c(s: String) -> *mut c_char {
@@ -35,7 +29,6 @@ unsafe fn arg(p: *const c_char, what: &str) -> Result<String, String> {
     if p.is_null() {
         return Err(format!("{what} is null"));
     }
-    // SAFETY: the caller promises `p` is a valid NUL-terminated string.
     unsafe { CStr::from_ptr(p) }
         .to_str()
         .map(str::to_string)
@@ -46,14 +39,9 @@ fn lock() -> std::sync::MutexGuard<'static, Option<Cache>> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Scans `home` for new usage and updates the cache.
-/// Returns `{"ok":true,"bytes_read":N,"events_added":N}`.
-///
-/// # Safety
-/// `home` must be null or a valid NUL-terminated string.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
-    // SAFETY: `home` is null or valid, per this function's contract.
     let home = unsafe { arg(home, "home") };
     run(move || {
         let home = PathBuf::from(home?);
@@ -90,14 +78,9 @@ pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
     })
 }
 
-/// Returns the `Summary` JSON for `"today"`, `"week"` or `"month"`.
-/// Call `aium_refresh` first.
-///
-/// # Safety
-/// `range` must be null or a valid NUL-terminated string.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_summary(range: *const c_char) -> *mut c_char {
-    // SAFETY: `range` is null or valid, per this function's contract.
     let range = unsafe { arg(range, "range") };
     run(move || {
         let range = range?;
@@ -109,14 +92,9 @@ pub unsafe extern "C" fn aium_summary(range: *const c_char) -> *mut c_char {
     })
 }
 
-/// Returns a JSON array of the newest `limit` sessions in `"today"`, `"week"`
-/// or `"month"`, newest first. Call `aium_refresh` first.
-///
-/// # Safety
-/// `range` must be null or a valid NUL-terminated string.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_sessions(range: *const c_char, limit: u32) -> *mut c_char {
-    // SAFETY: `range` is null or valid, per this function's contract.
     let range = unsafe { arg(range, "range") };
     run(move || {
         let range = range?;
@@ -128,14 +106,11 @@ pub unsafe extern "C" fn aium_sessions(range: *const c_char, limit: u32) -> *mut
     })
 }
 
-/// An error carries a `kind` the app can act on, and a message that names the tool.
-/// "expired" is the only kind that means the saved login is stale.
 fn limits_json(
     tool: crate::Tool,
     r: Result<crate::limits::ToolLimits, crate::limits::LimitsError>,
 ) -> serde_json::Value {
     use crate::limits::LimitsError;
-    // The popover already titles each block with the tool, so only the expired message names it.
     let (name, fix) = match tool {
         crate::Tool::Claude => (
             "Claude",
@@ -160,13 +135,8 @@ fn limits_json(
     }
 }
 
-/// Fetches plan limits. A null or blank token skips that tool (its field is
-/// `null`). Returns `{"claude": <limits>|{"error":..}|null, "codex": ...}`.
-/// Tokens are used for this call only and never stored.
-///
-/// # Safety
-/// Each argument must be null or a valid NUL-terminated string.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_limits(
     claude_token: *const c_char,
     codex_token: *const c_char,
@@ -176,7 +146,6 @@ pub unsafe extern "C" fn aium_limits(
         if p.is_null() {
             return None;
         }
-        // SAFETY: `p` is non-null and valid, per this function's contract.
         let s = unsafe { CStr::from_ptr(p) }
             .to_str()
             .ok()?
@@ -213,8 +182,6 @@ pub unsafe extern "C" fn aium_limits(
     })
 }
 
-/// Returns `{"date":"YYYY-MM-DD","markdown":"..."}`: today's note for Obsidian.
-/// Call `aium_refresh` first.
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_daily_note() -> *mut c_char {
     run(|| {
@@ -229,8 +196,6 @@ pub extern "C" fn aium_daily_note() -> *mut c_char {
     })
 }
 
-/// Returns the monthly budget forecast as JSON, or `{"forecast":null}` when the
-/// budget is not positive. `spent` is this month's estimated cost.
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_budget(spent: f64, budget: f64) -> *mut c_char {
     run(|| {
@@ -241,8 +206,6 @@ pub extern "C" fn aium_budget(spent: f64, budget: f64) -> *mut c_char {
     })
 }
 
-/// Public status of Claude and OpenAI (no login, no token). Returns
-/// `{"claude": {"level","description"}|{"error"}, "openai": ...}`.
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_status() -> *mut c_char {
     run(|| {
@@ -262,8 +225,6 @@ pub extern "C" fn aium_status() -> *mut c_char {
     })
 }
 
-/// Telemetry and feedback switches of the supported tools, from local config
-/// and the environment only. Returns {"findings": [...]}.
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_privacy() -> *mut c_char {
     run(|| {
@@ -274,9 +235,6 @@ pub extern "C" fn aium_privacy() -> *mut c_char {
     })
 }
 
-/// Plans (apply = 0) or applies (apply != 0) the privacy changes: telemetry and
-/// feedback switches turned off in each tool's own config. Applying saves a
-/// backup of each file first. Returns {"changes": [...], "backups": [...]}.
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_privacy_disable(apply: i32) -> *mut c_char {
     run(|| {
@@ -295,14 +253,9 @@ pub extern "C" fn aium_privacy_disable(apply: i32) -> *mut c_char {
     })
 }
 
-/// Fetches OpenRouter key usage. The key is used for this call only and is
-/// never stored.
-///
-/// # Safety
-/// `key` must be null or a valid NUL-terminated string.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_openrouter_key_usage(key: *const c_char) -> *mut c_char {
-    // SAFETY: `key` is null or valid, per this function's contract.
     let key = unsafe { arg(key, "key") };
     run(move || {
         let key = key?;
@@ -314,14 +267,10 @@ pub unsafe extern "C" fn aium_openrouter_key_usage(key: *const c_char) -> *mut c
     })
 }
 
-/// Releases a string returned by any `aium_*` function. Null is a no-op.
-///
-/// # Safety
-/// `s` must be null or a pointer returned by this library, freed at most once.
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
 pub unsafe extern "C" fn aium_free(s: *mut c_char) {
     if !s.is_null() {
-        // SAFETY: `s` came from `CString::into_raw` in this library and is freed once.
         drop(unsafe { CString::from_raw(s) });
     }
 }

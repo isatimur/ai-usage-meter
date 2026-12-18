@@ -1,5 +1,3 @@
-//! A cache row from a tool this build does not know must never be re-priced or counted as another tool.
-
 use aium_core::{Cache, PriceTable};
 
 const TABLE: &str = r#"{
@@ -13,7 +11,6 @@ fn row_from_unknown_tool_is_left_alone() {
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("cache.db");
 
-    // Create the schema, then add a row as a future version with another tool would.
     drop(Cache::open(&db, "UTC").unwrap());
     let conn = rusqlite::Connection::open(&db).unwrap();
     conn.execute(

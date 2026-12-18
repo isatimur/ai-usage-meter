@@ -1,6 +1,4 @@
 #!/bin/sh
-# Fails if the built app reports a different version than the release.
-# Usage: check-version.sh path/to/App.app expected-version
 set -e
 APP="${1:?usage: check-version.sh path/to/App.app expected-version}"
 WANT="${2:?usage: check-version.sh path/to/App.app expected-version}"

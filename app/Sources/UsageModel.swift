@@ -19,7 +19,6 @@ final class UsageModel: ObservableObject {
     @Published var budget: BudgetForecast?
     @Published var keychainNote: String?
 
-    /// Recomputes the monthly budget forecast from the month summary. Cheap, so it runs on every refresh.
     func updateBudget() {
         let limit = UserDefaults.standard.double(forKey: "monthlyBudget")
         guard limit > 0, let month = summaries[.month] else { budget = nil; return }
@@ -31,7 +30,6 @@ final class UsageModel: ObservableObject {
     private var lastLimitsFetch: Date?
     private var isFetchingLimits = false
 
-    /// The private limit endpoints are polled at most this often.
     private static let limitsEvery: TimeInterval = 5 * 60
 
     func refreshLimitsIfDue(force: Bool = false) {
@@ -56,7 +54,6 @@ final class UsageModel: ObservableObject {
             let codex = Credentials.codexAuth()
             let bundle = try? CoreBridge.limits(
                 claudeToken: claude, codexToken: codex?.token, codexAccount: codex?.account)
-            // The saved token expired: read the Keychain again only after a wait, not every poll.
             if bundle?.claude?.isExpiredLogin == true { Credentials.markClaudeTokenExpired() }
             await MainActor.run {
                 self.keychainNote = note
@@ -73,7 +70,6 @@ final class UsageModel: ObservableObject {
     private var lastStatusFetch: Date?
     private var isFetchingStatus = false
 
-    /// Public status pages: no login, polled at most this often, and only if the user turned it on.
     func refreshStatusIfDue(force: Bool = false) {
         guard UserDefaults.standard.object(forKey: "showStatus") as? Bool ?? false else {
             status = nil
@@ -94,8 +90,6 @@ final class UsageModel: ObservableObject {
 
     private var timer: Timer?
 
-    /// Writes today's note to the Obsidian folder, one file per day.
-    /// The folder has no default: the user picks it in Settings.
     func exportToObsidian() {
         let folder = UserDefaults.standard.string(forKey: "obsidianFolder") ?? ""
         guard !folder.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -201,19 +195,15 @@ final class UsageModel: ObservableObject {
         }
     }
 
-    /// `--snapshot PATH` renders the popover to a PNG after the first scan and quits.
     private func writeSnapshotIfRequested() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count else { return }
-        // Layout check only: AIUM_SNAPSHOT_LIMITS_JSON stands in for the server answer.
         if let raw = ProcessInfo.processInfo.environment["AIUM_SNAPSHOT_LIMITS_JSON"],
            let data = raw.data(using: .utf8) {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             limits = try? decoder.decode(LimitsBundle.self, from: data)
         }
-        // A real (off-screen) window, so AppKit controls such as the picker and the buttons are drawn.
-        // AIUM_SNAPSHOT_VIEW=privacy draws the Settings privacy rows instead of the popover.
         let host: NSHostingView<AnyView>
         if ProcessInfo.processInfo.environment["AIUM_SNAPSHOT_VIEW"] == "privacy" {
             let rows = VStack(alignment: .leading, spacing: 10) {
@@ -232,7 +222,6 @@ final class UsageModel: ObservableObject {
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
         window.orderFrontRegardless()
         host.layoutSubtreeIfNeeded()
-        // Let SwiftUI finish one more layout pass before drawing.
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: rep)
@@ -245,7 +234,6 @@ final class UsageModel: ObservableObject {
 }
 
 enum Format {
-    /// A trailing "+" means some usage has no price, so the number is a lower bound.
     static func cost(_ v: Double, incomplete: Bool = false) -> String {
         let base = v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
         return incomplete ? base + "+" : base

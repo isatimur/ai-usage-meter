@@ -2,7 +2,6 @@ use aium_core::{BudgetStatus, forecast_budget};
 
 #[test]
 fn on_pace_to_overspend() {
-    // Day 10 of 30, $60 spent: projects to $180 against a $150 budget.
     let f = forecast_budget(60.0, 150.0, 10, 30).unwrap();
     assert_eq!(f.status, BudgetStatus::Over);
     assert!((f.projected.unwrap() - 180.0).abs() < 1e-9);

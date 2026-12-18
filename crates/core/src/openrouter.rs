@@ -1,7 +1,3 @@
-//! OpenRouter client. Field names follow OpenRouter's published API docs and
-//! are NOT yet verified against a live response; every field is optional or
-//! defaulted so a missing one never breaks parsing.
-
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Duration;

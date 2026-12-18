@@ -32,9 +32,6 @@ impl Rates {
     }
 }
 
-/// Rates for a request whose prompt is over `above` tokens. The rate covers the
-/// whole request. A rate this tier does not list falls back to the next lower
-/// tier the prompt is over, then to the base rate.
 #[derive(Clone, Debug)]
 struct Tier {
     above: u64,
@@ -44,7 +41,6 @@ struct Tier {
 #[derive(Clone, Debug, Default)]
 struct Prices {
     base: Rates,
-    /// Sorted by `above`, lowest first.
     tiers: Vec<Tier>,
 }
 
@@ -53,9 +49,6 @@ pub struct PriceTable {
     models: HashMap<String, Prices>,
 }
 
-/// Splits `input_cost_per_token_above_200k_tokens` into the base key and
-/// 200_000. Keys with a suffix after `_tokens` (`_batches`, `_priority`, …)
-/// belong to other service tiers and are not ours.
 fn tier_key(key: &str) -> Option<(&str, u64)> {
     let (base, size) = key.strip_suffix("_tokens")?.rsplit_once("_above_")?;
     let tokens = match size.strip_suffix('k') {
@@ -111,10 +104,6 @@ fn parse(json: &str) -> Result<HashMap<String, Prices>, serde_json::Error> {
 }
 
 impl Prices {
-    /// The rate for one component of a request with `prompt` input tokens:
-    /// the highest tier the prompt is over that lists this component, else
-    /// the base rate. The tier rate covers every token of the request, not
-    /// only the tokens above the threshold.
     fn rate(&self, prompt: u64, pick: fn(&Rates) -> Option<f64>) -> Option<f64> {
         self.tiers
             .iter()
@@ -142,11 +131,10 @@ impl PriceTable {
         Ok(self)
     }
 
-    /// A stable digest of every price. It changes when any price changes.
     pub fn fingerprint(&self) -> String {
         let mut names: Vec<&String> = self.models.keys().collect();
         names.sort();
-        let mut h: u64 = 0xcbf29ce484222325; // FNV-1a
+        let mut h: u64 = 0xcbf29ce484222325;
         for name in names {
             for b in format!("{name}={:?};", self.models[name]).bytes() {
                 h = (h ^ b as u64).wrapping_mul(0x100000001b3);
@@ -161,19 +149,10 @@ impl PriceTable {
             .or_else(|| model.rsplit('/').next().and_then(|m| self.models.get(m)))
     }
 
-    /// Fills `cost_usd` only when the event has no cost yet and every
-    /// component with tokens has a known price. Never guesses.
-    ///
-    /// Some models charge more for a long prompt. The prompt size counts
-    /// uncached input, cache reads and cache writes, as Anthropic and OpenAI
-    /// count it. One event is one request, so the threshold applies per event.
     pub fn price(&self, ev: &mut UsageEvent) {
         self.price_with(ev, true);
     }
 
-    /// Like `price`, but never applies a long-prompt rate. For events that hold
-    /// the total of many requests (a Codex thread total), where the size of one
-    /// prompt is not known.
     pub fn price_flat(&self, ev: &mut UsageEvent) {
         self.price_with(ev, false);
     }

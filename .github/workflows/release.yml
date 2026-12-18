@@ -1,13 +1,5 @@
 name: release
 
-# Push a tag such as v0.1.0 to build, sign, notarize and publish a DMG.
-# Needs these repository secrets (Settings > Secrets and variables > Actions):
-#   MACOS_CERT_P12_BASE64   Developer ID Application certificate with key, as a .p12, base64-encoded
-#   MACOS_CERT_PASSWORD     password of that .p12
-#   MACOS_SIGN_IDENTITY     for example: Developer ID Application: Your Name (TEAMID)
-#   NOTARY_APPLE_ID         Apple ID used for notarization
-#   NOTARY_TEAM_ID          Apple team id
-#   NOTARY_PASSWORD         app-specific password for that Apple ID
 on:
   push:
     tags: ["v*"]
@@ -19,8 +11,7 @@ jobs:
   dmg:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # No third-party action here: this job holds the signing certificate and Apple credentials.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
       - run: brew install xcodegen
       - name: Import signing certificate
@@ -44,7 +35,6 @@ jobs:
           TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
           PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
-          # Without Apple credentials the DMG is signed but not notarized, and the release says so.
           if [ -n "$APPLE_ID" ] && [ -n "$PASSWORD" ]; then
             xcrun notarytool store-credentials ci-notary --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$PASSWORD"
             echo "AIUM_NOTARY_PROFILE=ci-notary" >> "$GITHUB_ENV"

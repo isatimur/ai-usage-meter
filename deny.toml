@@ -13,13 +13,13 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
-    "CDLA-Permissive-2.0", # webpki-roots, through ureq
+    "CDLA-Permissive-2.0",
 ]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-allow-wildcard-paths = true # the CLI depends on the core crate by path
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

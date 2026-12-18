@@ -7,9 +7,6 @@ fn u(v: &Value, pointer: &str) -> u64 {
     v.pointer(pointer).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Reads assistant `message` rows only. Session and part totals overlap with
-/// messages, so they are never read. `since_ms` filters on `time_updated`,
-/// because a message grows while it streams.
 pub fn read_opencode(db: &Path, since_ms: i64) -> rusqlite::Result<Vec<UsageEvent>> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut stmt = conn.prepare(
