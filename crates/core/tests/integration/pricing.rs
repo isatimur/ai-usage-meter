@@ -117,6 +117,205 @@ fn override_file_wins() {
     close(e.cost_usd, 10.0);
 }
 
+// Rates as LiteLLM lists them: Claude Haiku 5.5 (100K) and GPT-5.5 (272K).
+const TIERED: &str = r#"{
+  "short-long": {
+    "input_cost_per_token": 0.1e-6,
+    "output_cost_per_token": 0.5e-6,
+    "cache_read_input_token_cost": 0.01e-6,
+    "cache_creation_input_token_cost": 0.125e-6,
+    "cache_creation_input_token_cost_above_1hr": 0.2e-6,
+    "input_cost_per_token_above_100k_tokens": 0.5e-6,
+    "output_cost_per_token_above_100k_tokens": 2.5e-6,
+    "cache_read_input_token_cost_above_100k_tokens": 0.05e-6,
+    "cache_creation_input_token_cost_above_100k_tokens": 0.625e-6,
+    "cache_creation_input_token_cost_above_1hr_above_100k_tokens": 1e-6,
+    "input_cost_per_token_above_100k_tokens_priority": 99.0,
+    "output_cost_per_token_above_100k_tokens_batches": 99.0
+  },
+  "partial-tier": {
+    "input_cost_per_token": 5e-6,
+    "output_cost_per_token": 30e-6,
+    "cache_read_input_token_cost": 0.5e-6,
+    "cache_creation_input_token_cost": 6.25e-6,
+    "input_cost_per_token_above_272k_tokens": 10e-6,
+    "output_cost_per_token_above_272k_tokens": 45e-6,
+    "cache_read_input_token_cost_above_272k_tokens": 1e-6
+  },
+  "two-tiers": {
+    "input_cost_per_token": 1e-6,
+    "output_cost_per_token": 1e-6,
+    "input_cost_per_token_above_32k_tokens": 2e-6,
+    "input_cost_per_token_above_128k_tokens": 3e-6,
+    "output_cost_per_token_above_128k_tokens": 4e-6
+  }
+}"#;
+
+fn priced(table: &PriceTable, mut e: UsageEvent) -> f64 {
+    table.price(&mut e);
+    assert_eq!(e.cost_source, CostSource::Computed);
+    e.cost_usd.expect("cost should be known")
+}
+
+fn approx(a: f64, b: f64) {
+    assert!((a - b).abs() < 1e-12, "{a} != {b}");
+}
+
+#[test]
+fn prompt_at_or_below_threshold_pays_base_rates() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    for input in [1_000, 99_999, 100_000] {
+        let mut e = ev("short-long");
+        e.input = input;
+        e.output = 1_000;
+        approx(priced(&t, e), input as f64 * 0.1e-6 + 1_000.0 * 0.5e-6);
+    }
+}
+
+#[test]
+fn prompt_over_threshold_pays_long_rates_on_every_token() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("short-long");
+    e.input = 100_001;
+    e.output = 1_000;
+    approx(priced(&t, e), 100_001.0 * 0.5e-6 + 1_000.0 * 2.5e-6);
+}
+
+#[test]
+fn cache_reads_and_writes_count_toward_the_threshold() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("short-long");
+    e.input = 1;
+    e.cache_read = 60_000;
+    e.cache_write_5m = 30_000;
+    e.cache_write_1h = 10_000;
+    e.output = 10;
+    // 100_001 prompt tokens: every component at the long rate.
+    let long = 0.5e-6 + 60_000.0 * 0.05e-6 + 30_000.0 * 0.625e-6 + 10_000.0 * 1e-6 + 10.0 * 2.5e-6;
+    approx(priced(&t, e.clone()), long);
+
+    e.input = 0;
+    // 100_000 prompt tokens: not over, every component at the base rate.
+    let short = 60_000.0 * 0.01e-6 + 30_000.0 * 0.125e-6 + 10_000.0 * 0.2e-6 + 10.0 * 0.5e-6;
+    approx(priced(&t, e), short);
+}
+
+#[test]
+fn other_service_tier_keys_are_ignored() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("short-long");
+    e.input = 200_000;
+    e.output = 1;
+    approx(priced(&t, e), 200_000.0 * 0.5e-6 + 2.5e-6);
+}
+
+#[test]
+fn rate_missing_from_tier_falls_back_to_base_rate() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("partial-tier");
+    e.input = 2_000;
+    e.cache_read = 270_000;
+    e.cache_write_5m = 1_000;
+    e.output = 100;
+    approx(
+        priced(&t, e),
+        2_000.0 * 10e-6 + 270_000.0 * 1e-6 + 1_000.0 * 6.25e-6 + 100.0 * 45e-6,
+    );
+}
+
+#[test]
+fn highest_crossed_tier_wins_per_component() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("two-tiers");
+    e.input = 50_000;
+    e.output = 10;
+    approx(priced(&t, e.clone()), 50_000.0 * 2e-6 + 10.0 * 1e-6);
+
+    e.input = 128_001;
+    approx(priced(&t, e), 128_001.0 * 3e-6 + 10.0 * 4e-6);
+}
+
+#[test]
+fn tier_change_changes_fingerprint() {
+    let a = PriceTable::from_json_str(TIERED).unwrap();
+    let b = PriceTable::from_json_str(&TIERED.replace(
+        "\"input_cost_per_token_above_100k_tokens\": 0.5e-6",
+        "\"input_cost_per_token_above_100k_tokens\": 0.6e-6",
+    ))
+    .unwrap();
+    assert_ne!(a.fingerprint(), b.fingerprint());
+}
+
+// Structural checks only: a LiteLLM data refresh may move the exact rates.
+// The exact tier arithmetic is covered by the inline TIERED fixture above.
+fn per_token(t: &PriceTable, model: &str, prompt: u64) -> f64 {
+    let mut e = ev(model);
+    e.input = prompt;
+    t.price(&mut e);
+    e.cost_usd
+        .unwrap_or_else(|| panic!("{model} should be priced"))
+        / prompt as f64
+}
+
+#[test]
+fn bundled_long_context_models_cost_more_per_token_over_the_threshold() {
+    let t = PriceTable::bundled();
+    for (model, threshold) in [
+        ("claude-haiku-5-5", 100_000),
+        ("gpt-5.5", 272_000),
+        ("gpt-5.4", 272_000),
+    ] {
+        let under = per_token(&t, model, threshold - 1_000);
+        let over = per_token(&t, model, threshold + 1_000);
+        assert!(over > under, "{model}: {over} <= {under}");
+    }
+}
+
+#[test]
+fn bundled_claude_1m_models_scale_linearly() {
+    let t = PriceTable::bundled();
+    for model in ["claude-sonnet-4-6", "claude-opus-4-6", "claude-sonnet-5"] {
+        let small = per_token(&t, model, 100_000);
+        let large = per_token(&t, model, 900_000);
+        assert!((small - large).abs() < 1e-15, "{model}: {small} != {large}");
+    }
+}
+
+#[test]
+fn price_flat_ignores_long_prompt_tiers() {
+    let t = PriceTable::from_json_str(TIERED).unwrap();
+    let mut e = ev("partial-tier");
+    e.input = 5_000_000;
+
+    let mut flat = e.clone();
+    t.price_flat(&mut flat);
+    approx(flat.cost_usd.unwrap(), 5_000_000.0 * 5e-6);
+    assert_eq!(flat.cost_source, CostSource::Computed);
+
+    t.price(&mut e);
+    approx(e.cost_usd.unwrap(), 5_000_000.0 * 10e-6);
+}
+
+#[test]
+fn override_without_tier_keys_drops_the_tier() {
+    let dir = std::env::temp_dir().join(format!("aium-override-tier-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("override.json");
+    std::fs::write(
+        &path,
+        r#"{"short-long": {"input_cost_per_token": 0.2e-6, "output_cost_per_token": 1e-6}}"#,
+    )
+    .unwrap();
+    let t = PriceTable::from_json_str(TIERED)
+        .unwrap()
+        .with_overrides(&path)
+        .unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    let mut e = ev("short-long");
+    e.input = 200_000;
+    approx(priced(&t, e), 200_000.0 * 0.2e-6);
+}
+
 #[test]
 fn bundled_table_prices_a_real_model() {
     let t = PriceTable::bundled();

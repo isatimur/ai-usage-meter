@@ -236,6 +236,30 @@ fn codex_fallback_is_replaced_when_rollout_appears() {
 }
 
 #[test]
+fn codex_fallback_thread_total_never_gets_long_context_rate() {
+    let home = new_home("fallback-flat");
+    let codex = home.join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    let conn = rusqlite::Connection::open(codex.join("state_5.sqlite")).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE threads (id TEXT, cwd TEXT, model TEXT, created_at_ms INTEGER, tokens_used INTEGER);
+         INSERT INTO threads VALUES ('t1', '/w/codex', 'gpt-5.5', 1783900000000, 5000000);",
+    )
+    .unwrap();
+    drop(conn);
+    let mut cache = open(&home, "UTC");
+    cache.refresh(&home, &PriceTable::bundled()).unwrap();
+    let s = cache.summary_at(Range::Month, 1783900000000 + 1000);
+    assert_eq!(s.total.input, 5_000_000);
+    let want = 5_000_000.0 * 5e-6;
+    assert!(
+        (s.total.cost_usd - want).abs() < 1e-6,
+        "{} != {want}",
+        s.total.cost_usd
+    );
+}
+
+#[test]
 fn pinned_open_keeps_stored_tz_instead_of_failing() {
     let home = new_home("pinned");
     put_claude(&home, "a.jsonl");

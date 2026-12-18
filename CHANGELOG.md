@@ -8,6 +8,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 - Fixed: the "login expired" message named both Claude Code and Codex. Each tool now gets its own message and its own next step.
 - Fixed: after a "login expired" answer the app kept the old Claude token for 30 minutes, even when Claude Code had already refreshed it. The app now notices that the Keychain item changed (without a prompt) and reads the new login at once.
 - Added the macOS status code to the Keychain trace, so a failed read says why.
+- Fixed: long prompts cost too little. Some models charge more for the whole request over a size (Claude Haiku 5.5 over 100K tokens, GPT-5.5, GPT-5.4 and GPT-5.6 over 272K). The app now uses those prices, and recalculates stored costs once. A price override file for such a model must list the long-prompt keys too, or they are dropped.
 - Fixed: macOS asked for the login password again and again. The app now reads the Claude Code login through `/usr/bin/security`, the tool Claude Code itself uses, so no password is normally needed. The direct read stays as a fallback. A "Deny" or a locked Keychain no longer brings a second dialog.
 
 ## [0.1.7] - 2026-11-26

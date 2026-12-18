@@ -214,7 +214,8 @@ impl Cache {
         };
         if let Ok(mut events) = codex_thread_fallback(&db, &known) {
             for ev in &mut events {
-                prices.price(ev);
+                // A thread total is many requests, not one long prompt.
+                prices.price_flat(ev);
             }
             stats.events_added += self.upsert(&events)?;
         }
@@ -260,7 +261,8 @@ impl Cache {
     /// model in the table, or an override added later). When the price table
     /// differs from the one used last time, events we priced ourselves
     /// (`Computed`) are recalculated too. Costs the tool wrote itself (`Stored`)
-    /// are never touched. Approximate Codex thread fallbacks stay unpriced.
+    /// are never touched. Approximate Codex thread fallbacks are priced once, at
+    /// base rates, when they are added, and are not repriced here.
     fn reprice(&mut self, prices: &PriceTable) -> Result<()> {
         let fp = prices.fingerprint();
         let last: Option<String> = self
