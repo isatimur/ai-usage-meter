@@ -50,7 +50,7 @@ final class UsageModel: ObservableObject {
             switch Credentials.claudeAccess() {
             case .token(let t): claude = t
             case .denied:
-                note = "No access to the Keychain, so Claude limits are off. Click “Refresh” and choose “Always Allow” in the macOS dialog."
+                note = "No access to the Keychain, so Claude limits are off. Click “Refresh”. If macOS asks, choose “Always Allow” only when the dialog names AI Usage Meter."
             case .missing: break
             }
             let codex = Credentials.codexAuth()
