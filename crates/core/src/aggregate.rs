@@ -7,9 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Range {
     Today,
-    /// The last 7 days, including today.
     Week,
-    /// The calendar month so far.
     Month,
 }
 
@@ -32,7 +30,6 @@ pub struct Totals {
     pub cache_write: u64,
     pub cost_usd: f64,
     pub sessions: u64,
-    /// True when some usage in this bucket has no price, so `cost_usd` is a lower bound.
     #[serde(default)]
     pub cost_incomplete: bool,
 }
@@ -98,16 +95,13 @@ fn range_days(tz: &TimeZone, range: Range, now_ms: i64) -> (jiff::civil::Date, j
     (first, today)
 }
 
-/// A session counts as live when its last event is this recent.
 const ACTIVE_WINDOW_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionInfo {
     pub tool: String,
     pub session: String,
-    /// The project of the session's first event.
     pub project: String,
-    /// The model with the most output tokens in the session.
     pub model: String,
     pub first_ts_ms: i64,
     pub last_ts_ms: i64,
@@ -121,7 +115,6 @@ struct SessionAcc {
     output_by_model: BTreeMap<String, u64>,
 }
 
-/// The newest `limit` sessions that have events in `range`, newest first.
 pub fn list_sessions(
     conn: &Connection,
     tz: &TimeZone,

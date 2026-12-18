@@ -50,7 +50,6 @@ fn make_event(ctx: &Ctx, line: &Value, usage: &Value, key: String) -> Option<Usa
         cache_read: cached,
         cache_write_5m: u(usage, "cache_write_input_tokens"),
         cache_write_1h: 0,
-        // reasoning is part of output (total_tokens = input + output); informational only
         reasoning: u(usage, "reasoning_output_tokens"),
         cost_usd: None,
         cost_source: CostSource::Unknown,
@@ -58,10 +57,6 @@ fn make_event(ctx: &Ctx, line: &Value, usage: &Value, key: String) -> Option<Usa
     })
 }
 
-/// Reads the whole file so model, cwd and session context are known, but
-/// emits only events from lines that start at or after `from_offset`.
-/// `.jsonl.zst` archives are decoded whole; their `next_offset` is the
-/// compressed size.
 pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
     let raw = std::fs::read(path)?;
     let is_zst = path.extension().is_some_and(|e| e == "zst");
@@ -102,8 +97,6 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
         .iter()
         .any(|(_, v)| v.get("type").and_then(Value::as_str) == Some("token_usage_record"));
 
-    // A rollout whose session_meta has no id still needs a session of its own,
-    // or two files with the same token total would share a dedup key.
     let mut ctx = Ctx {
         session: path
             .file_name()
@@ -197,7 +190,6 @@ fn collect_rollouts(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// Codex rollout files: live ones plus zstd archives.
 pub struct CodexSource;
 
 impl super::FileSource for CodexSource {
@@ -210,7 +202,6 @@ impl super::FileSource for CodexSource {
     }
 }
 
-/// Live rollouts under `sessions/` plus zstd archives under `archived_sessions/`.
 pub fn discover_codex_files(home: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     collect_rollouts(&home.join(".codex/sessions"), &mut files);
@@ -226,8 +217,6 @@ pub fn discover_codex_files(home: &Path) -> Vec<std::path::PathBuf> {
     files
 }
 
-/// Approximate events for threads whose rollout file is gone: one event per
-/// thread, `tokens_used` as input, cost unknown.
 pub fn codex_thread_fallback(
     db: &Path,
     known_sessions: &HashSet<String>,

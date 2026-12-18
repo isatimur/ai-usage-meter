@@ -1,8 +1,6 @@
 import Foundation
 import UserNotifications
 
-/// Alerts when a limit window crosses 75% or 90%, or when the pace forecast says
-/// the limit runs out before the reset. Each alert fires once per window and level.
 enum Notifier {
     private static let sentKey = "sentAlerts"
 
@@ -28,11 +26,9 @@ enum Notifier {
                 }
             }
         }
-        // Keep the list short: old windows never come back.
         UserDefaults.standard.set(Array(sent.suffix(200)), forKey: sentKey)
     }
 
-    /// One budget alert per month and level.
     static func checkBudget(_ b: BudgetForecast) {
         guard UserDefaults.standard.bool(forKey: "notifyLimits"), b.status != "ok" else { return }
         let f = DateFormatter()

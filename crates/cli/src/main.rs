@@ -65,8 +65,6 @@ fn line(name: &str, t: &Totals) -> String {
     )
 }
 
-/// "today $4.21 · claude $3.10 · codex $1.11" for shell prompts and status lines.
-/// A trailing "+" marks a cost that misses some unpriced models.
 fn oneline(range: &str, s: &aium_core::Summary) -> String {
     let money = |t: &Totals| {
         format!(
@@ -99,7 +97,6 @@ fn section(title: &str, rows: &BTreeMap<String, Totals>, limit: usize) {
     }
 }
 
-/// Shows what would change. Writes only with `--yes`, after a backup of each file.
 fn run_disable(home: &std::path::Path, yes: bool) -> Result<(), Box<dyn std::error::Error>> {
     let changes = aium_core::plan_privacy_fix(home).map_err(|p| p.join("\n"))?;
     if changes.is_empty() {

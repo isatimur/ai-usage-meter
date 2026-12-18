@@ -2,7 +2,6 @@ import Foundation
 import LocalAuthentication
 import Security
 
-/// Stores secrets as generic passwords. Reads never show UI.
 enum Keychain {
     private static let service = "ai-usage-meter"
 

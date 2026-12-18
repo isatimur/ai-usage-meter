@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct AIUsageMeterApp: App {
     @StateObject private var model = UsageModel()
-    /// Unit tests host this app. They must not read or write the user's real cache.
     private static let underTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var body: some Scene {

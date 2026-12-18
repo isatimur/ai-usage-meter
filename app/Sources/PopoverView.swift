@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// How tall the scrolling part of the popover may be.
 enum PopoverLayout {
-    /// Menu bar, window margins, and the pinned footer.
     static let reserved: CGFloat = 140
     static let minimum: CGFloat = 240
 
-    /// `content` is the measured height of the content, 0 until it is measured.
     static func scrollHeight(content: CGFloat, screen: CGFloat) -> CGFloat {
         let cap = max(minimum, screen - reserved)
         return content > 0 ? min(content, cap) : cap
@@ -136,7 +133,6 @@ struct PopoverView: View {
         }
     }
 
-    /// One bar per day with usage. Days without usage are skipped. Plain shapes, so it also renders in snapshots.
     @ViewBuilder private func dailyChart(_ s: Summary) -> some View {
         if s.byDay.count > 1, let top = s.byDay.max(by: { $0.totals.costUsd < $1.totals.costUsd }) {
             VStack(alignment: .leading, spacing: 4) {
@@ -173,7 +169,6 @@ struct PopoverView: View {
         }
     }
 
-    /// One line per provider that reports an incident. Silent when all is well.
     @ViewBuilder private var statusSection: some View {
         let items: [(String, ProviderStatus?)] = [("Claude", model.status?.claude), ("OpenAI", model.status?.openai)]
         ForEach(items.filter { $0.1?.hasIncident == true }, id: \.0) { name, s in

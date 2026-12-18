@@ -1,12 +1,9 @@
-//! Provider status from the public Statuspage JSON (no login, no token).
-
 use serde::Serialize;
 use std::time::Duration;
 
 pub const CLAUDE_STATUS: &str = "https://status.claude.com";
 pub const OPENAI_STATUS: &str = "https://status.openai.com";
 
-/// How bad it is right now, from the page's own `indicator` field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
@@ -19,7 +16,6 @@ pub enum Level {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProviderStatus {
     pub level: Level,
-    /// The page's own words, for example "All Systems Operational".
     pub description: String,
 }
 
@@ -40,7 +36,6 @@ impl std::fmt::Display for StatusError {
     }
 }
 
-/// Reads `{"status":{"indicator":...,"description":...}}`.
 pub fn parse(body: &str) -> Result<ProviderStatus, StatusError> {
     let v: serde_json::Value = serde_json::from_str(body).map_err(|_| StatusError::Shape)?;
     let s = &v["status"];

@@ -34,7 +34,6 @@ fn session_row_sums_events_and_names_project_and_model() {
     assert_eq!(s.session, "s1");
     assert_eq!(s.project, "/work/proj");
     assert_eq!(s.model, "claude-opus-4-5");
-    // msg_1 repeats at :00, :01, :02; the cache keeps the row with the most output (:01).
     assert_eq!(s.first_ts_ms, ms("2026-11-10T10:00:01Z"));
     assert_eq!(s.last_ts_ms, ms("2026-11-10T11:00:00Z"));
     assert_eq!(s.totals.output, 45);

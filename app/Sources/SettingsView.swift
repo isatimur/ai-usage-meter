@@ -1,7 +1,6 @@
 import ServiceManagement
 import SwiftUI
 
-/// What each tool's telemetry and sharing switches are set to, from local settings.
 struct PrivacyRows: View {
     let findings: [PrivacyFinding]
 

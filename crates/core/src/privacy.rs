@@ -1,20 +1,11 @@
-//! Which telemetry and feedback switches are set for each tool on this machine.
-//!
-//! Read-only. It looks at process environment and local config files, and at
-//! nothing else. It reports the switches a tool documents or ships. It does
-//! not claim to know what a tool sends: only a traffic capture can show that.
-
 use serde::Serialize;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
-    /// You turned it off.
     Off,
-    /// Not set. The tool's default applies, and for telemetry that default is on.
     Default,
-    /// You turned on something that is off by default.
     On,
 }
 
@@ -24,7 +15,6 @@ pub struct Finding {
     pub setting: &'static str,
     pub controls: &'static str,
     pub state: State,
-    /// What "Default" means for this setting: true when the tool sends it unless you opt out.
     pub default_on: bool,
     pub how_to_turn_off: &'static str,
 }
@@ -32,7 +22,6 @@ pub struct Finding {
 struct EnvSwitch {
     name: &'static str,
     controls: &'static str,
-    /// true: setting it turns something off. false: setting it turns something on.
     off_switch: bool,
 }
 
@@ -68,7 +57,6 @@ fn truthy(v: &str) -> bool {
     matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
 }
 
-/// `env` entries from a Claude Code settings file, as (name, value) pairs.
 fn settings_env(path: &Path) -> Vec<(String, String)> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
@@ -90,8 +78,6 @@ fn settings_env(path: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Value of `key` under `[section]` in a TOML file. Reads only what it needs:
-/// section headers and `key = value` lines. Returns None when absent.
 fn toml_value(text: &str, section: &str, key: &str) -> Option<String> {
     let mut current = "";
     for raw in text.lines() {
@@ -197,8 +183,6 @@ pub fn check(home: &Path, env: impl Fn(&str) -> Option<String>) -> Vec<Finding> 
         how_to_turn_off: "Remove the [otel] section from ~/.codex/config.toml",
     });
 
-    // OpenCode: sharing is manual unless you set it to auto, and the model
-    // list is fetched from the network unless you turn that off.
     let opencode_cfg: serde_json::Value =
         std::fs::read_to_string(home.join(".config/opencode/opencode.json"))
             .ok()
@@ -233,7 +217,6 @@ pub fn check(home: &Path, env: impl Fn(&str) -> Option<String>) -> Vec<Finding> 
         how_to_turn_off: "Set OPENCODE_DISABLE_MODELS_FETCH=1 in your shell profile",
     });
 
-    // Gemini CLI: usage statistics default to on.
     let gemini_off = std::fs::read_to_string(home.join(".gemini/settings.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())

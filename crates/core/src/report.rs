@@ -1,5 +1,3 @@
-//! Markdown daily note for Obsidian.
-
 use crate::aggregate::{SessionInfo, Summary, Totals};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -14,7 +12,6 @@ fn cost(t: &Totals) -> String {
     )
 }
 
-/// A table cell must not contain a pipe or a newline.
 fn cell(s: &str) -> String {
     s.replace('|', "/").replace('\n', " ")
 }

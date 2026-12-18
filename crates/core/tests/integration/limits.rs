@@ -6,7 +6,6 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-// Shapes copied from real responses (2026-11-16), trimmed to the fields we read.
 const CLAUDE: &str = r#"{"five_hour":{"utilization":12,"resets_at":"2026-11-16T23:59:59.931975+00:00"},
 "seven_day":{"utilization":47,"resets_at":"2026-11-22T03:59:59.931994+00:00"},
 "seven_day_opus":null,

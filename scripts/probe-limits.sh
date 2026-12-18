@@ -1,7 +1,4 @@
 #!/bin/bash
-# One-off probe: shows the shape of the Claude and Codex usage responses.
-# It reads your local login tokens, sends them only to Anthropic and OpenAI,
-# and prints the response with email and ids removed. It never prints a token.
 set -u
 command -v jq >/dev/null || { echo "jq is required (brew install jq)"; exit 1; }
 

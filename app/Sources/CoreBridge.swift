@@ -27,7 +27,6 @@ struct Totals: Decodable, Equatable {
     let cacheWrite: UInt64
     let costUsd: Double
     let sessions: UInt64
-    /// True when some usage has no price, so `costUsd` is a lower bound.
     let costIncomplete: Bool
 }
 
@@ -68,7 +67,7 @@ struct SessionInfo: Decodable, Identifiable {
 }
 
 struct Pace: Decodable {
-    let status: String          // "ok" or "runs_out"
+    let status: String
     let expectedPercent: Double
     let runsOutAtMs: Int64?
 
@@ -85,15 +84,12 @@ struct LimitWindow: Decodable, Identifiable {
     var resetsAt: Date? { resetsAtMs.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
 }
 
-/// Either the windows, or an error message from the server or the network.
 struct ToolLimits: Decodable {
     let plan: String?
     let windows: [LimitWindow]?
     let error: String?
-    /// "expired" (HTTP 401), "forbidden" (HTTP 403) or "other". Only "expired" means the saved login is stale.
     let kind: String?
 
-    /// True only for an HTTP 401. A 403 or a network error leaves the saved login alone.
     var isExpiredLogin: Bool { kind == "expired" }
 }
 
@@ -103,7 +99,7 @@ struct LimitsBundle: Decodable {
 }
 
 struct BudgetForecast: Decodable {
-    let status: String          // "ok", "over" or "exceeded"
+    let status: String
     let spent: Double
     let budget: Double
     let projected: Double?
@@ -113,12 +109,10 @@ struct BudgetResult: Decodable {
     let forecast: BudgetForecast?
 }
 
-/// One provider's public status page, or an error from fetching it.
 struct ProviderStatus: Decodable {
-    let level: String?          // "operational", "minor", "major" or "critical"
+    let level: String?
     let description: String?
     let error: String?
-    /// True only when the page said so. An unreachable page is not an incident.
     var hasIncident: Bool { level != nil && level != "operational" }
 }
 
@@ -131,11 +125,10 @@ struct PrivacyFinding: Decodable, Identifiable {
     let tool: String
     let setting: String
     let controls: String
-    let state: String           // "off", "default" or "on"
-    let defaultOn: Bool         // what "default" means for this setting
+    let state: String
+    let defaultOn: Bool
     let howToTurnOff: String
     var id: String { tool + setting }
-    /// True when this setting sends data right now.
     var sending: Bool { state == "on" || (state == "default" && defaultOn) }
 }
 
@@ -177,7 +170,6 @@ enum CoreError: LocalizedError {
     }
 }
 
-/// Thin wrapper over the Rust C ABI. All calls block, so call them off the main thread.
 enum CoreBridge {
     private static func call(_ f: () -> UnsafeMutablePointer<CChar>?) throws -> Data {
         guard let p = f() else { throw CoreError.message("The core returned nothing.") }
@@ -226,7 +218,6 @@ enum CoreBridge {
         return r.findings
     }
 
-    /// `apply: false` only plans. `apply: true` writes, after a backup of each file.
     static func privacyDisable(apply: Bool) throws -> PrivacyPlan {
         try decode(try call { aium_privacy_disable(apply ? 1 : 0) })
     }

@@ -1,11 +1,3 @@
-//! Plan limits for Claude and Codex ("how much of my 5-hour and weekly
-//! allowance is used"). Both endpoints are private and undocumented; the field
-//! names below were read from real responses on 2026-11-16. They may change
-//! without notice, so every field is optional and a failure shows up as an error
-//! in the UI, never as a crash or a wrong number.
-//!
-//! Tokens are used for one request and never stored or logged.
-
 use crate::pace::{self, Pace};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -18,9 +10,7 @@ pub const CODEX_BASE: &str = "https://chatgpt.com";
 
 #[derive(Debug)]
 pub enum LimitsError {
-    /// HTTP 401: the login was rejected, usually because it expired.
     Unauthorized,
-    /// HTTP 403: the login works but the server refuses this request (plan or access).
     Forbidden,
     Http(u16),
     Transport(String),
@@ -47,10 +37,8 @@ impl std::error::Error for LimitsError {}
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct LimitWindow {
     pub label: String,
-    /// Share of the allowance already used, 0 to 100.
     pub percent: f64,
     pub resets_at_ms: Option<i64>,
-    /// Forecast at fetch time; `None` when the window length or reset time is unknown.
     #[serde(default)]
     pub pace: Option<Pace>,
 }
@@ -146,7 +134,6 @@ fn get(url: &str, headers: &[(&str, String)]) -> Result<String, LimitsError> {
     for (k, v) in headers {
         req = req.header(*k, v);
     }
-    // The transport error text never contains the headers, so the token cannot leak through it.
     let mut resp = req
         .call()
         .map_err(|e| LimitsError::Transport(e.to_string()))?;
@@ -189,7 +176,6 @@ pub fn fetch_codex_with(
     parse_codex(&body).map(with_pace)
 }
 
-/// Adds the forecast to every window that has a known length and reset time.
 pub fn with_pace(mut t: ToolLimits) -> ToolLimits {
     let now = Timestamp::now().as_millisecond();
     for w in &mut t.windows {

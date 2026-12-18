@@ -39,12 +39,10 @@ fn a_changed_price_reprices_events_already_in_the_cache() {
     let before = month_cost(&cache);
     assert!(before > 0.0);
 
-    // The user doubles the input price. No new log lines arrive.
     cache.refresh(&home, &table(6e-6)).unwrap();
     let after = month_cost(&cache);
     assert!(after > before, "cost stayed {before} after a price change");
 
-    // Same table again: nothing moves.
     cache.refresh(&home, &table(6e-6)).unwrap();
     assert_eq!(month_cost(&cache), after);
 }

@@ -129,7 +129,6 @@ fn gpt_cost(input: u64, cached: u64) -> f64 {
 
 #[test]
 fn codex_prompt_over_272k_counting_cached_pays_long_rates() {
-    // 300K prompt: 200K uncached + 100K cached.
     let cost = gpt_cost(300_000, 100_000);
     let want = 200_000.0 * 10e-6 + 100_000.0 * 1e-6;
     assert!((cost - want).abs() < 1e-9, "{cost} != {want}");
@@ -137,7 +136,6 @@ fn codex_prompt_over_272k_counting_cached_pays_long_rates() {
 
 #[test]
 fn codex_prompt_under_272k_pays_base_rates() {
-    // 200K prompt: 150K uncached + 50K cached.
     let cost = gpt_cost(200_000, 50_000);
     let want = 150_000.0 * 5e-6 + 50_000.0 * 0.5e-6;
     assert!((cost - want).abs() < 1e-9, "{cost} != {want}");
@@ -145,8 +143,6 @@ fn codex_prompt_under_272k_pays_base_rates() {
 
 #[test]
 fn rollouts_without_a_session_id_do_not_share_dedup_keys() {
-    // No session_meta id: the key must still differ per file, or a second
-    // session with the same token total is dropped as a duplicate.
     let line = r#"{"timestamp":"2026-11-10T09:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":100,"reasoning_output_tokens":0,"total_tokens":1100},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":100,"reasoning_output_tokens":0,"total_tokens":1100}}}}"#;
     let dir = tmp("noid");
     let (a, b) = (dir.join("rollout-a.jsonl"), dir.join("rollout-b.jsonl"));

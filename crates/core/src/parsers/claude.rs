@@ -63,8 +63,6 @@ fn parse_line(line: &Value) -> Option<UsageEvent> {
     })
 }
 
-/// Parses complete lines from `from_offset`. A partial last line is left
-/// unread: `next_offset` points just past the last newline.
 pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
     let mut file = std::fs::File::open(path)?;
     file.seek(SeekFrom::Start(from_offset))?;
@@ -90,7 +88,6 @@ pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<Parse
     })
 }
 
-/// Claude Code session logs under `~/.claude/projects`.
 pub struct ClaudeSource;
 
 impl super::FileSource for ClaudeSource {
@@ -107,8 +104,6 @@ impl super::FileSource for ClaudeSource {
     }
 }
 
-/// Global dedup on `dedup_key` (message id). Keeps the copy with the
-/// highest `output`, because streamed copies grow as output arrives.
 pub fn dedupe(events: Vec<UsageEvent>) -> Vec<UsageEvent> {
     let mut best: HashMap<String, UsageEvent> = HashMap::new();
     for e in events {
@@ -128,7 +123,6 @@ pub fn dedupe(events: Vec<UsageEvent>) -> Vec<UsageEvent> {
     out
 }
 
-/// Session files directly under a project dir, plus `subagents/agent-*.jsonl`.
 pub fn discover_claude_files(home: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let Ok(projects) = std::fs::read_dir(home.join(".claude/projects")) else {

@@ -1,17 +1,12 @@
 import AppKit
 import Foundation
 
-/// Jumps from a session row to the terminal that runs it.
-///
-/// A session is matched to a running `claude` or `codex` process by tool and
-/// working directory. The tab is selected by tty in Terminal.app. For any other
-/// terminal the app that owns the process is brought to the front.
 enum Terminals {
     private struct Proc {
         let pid: Int32
         let ppid: Int32
         let tty: String
-        let age: TimeInterval      // seconds since the process started
+        let age: TimeInterval
         let name: String
     }
 
@@ -37,7 +32,6 @@ enum Terminals {
         }
     }
 
-    /// `etime` looks like `[[dd-]hh:]mm:ss`.
     private static func seconds(_ etime: String) -> TimeInterval {
         var days = 0.0
         var rest = etime
@@ -61,7 +55,6 @@ enum Terminals {
         return result
     }
 
-    /// Returns a message for the user when the jump failed, or nil on success.
     @MainActor static func focus(_ s: SessionInfo) -> String? {
         let all = processes()
         let wanted = s.tool.lowercased()
@@ -71,7 +64,6 @@ enum Terminals {
         guard !here.isEmpty else {
             return "No open terminal found for this session. It may already be closed."
         }
-        // Several terminals in one folder: take the one started closest to the session start.
         let started = s.firstDate.timeIntervalSinceNow * -1
         let target = here.min { abs($0.age - started) < abs($1.age - started) }!
 
@@ -84,7 +76,6 @@ enum Terminals {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 
-    /// Terminal.app only. Checks that the app is running first, so the script never launches it.
     private static func selectTerminalTab(tty: String) -> Bool {
         guard isRunning("com.apple.Terminal") else { return false }
         let source = """
@@ -107,7 +98,6 @@ enum Terminals {
         return error == nil && result?.stringValue == "ok"
     }
 
-    /// Walks up the parent chain to the first GUI app (Ghostty, iTerm, VS Code, Warp...) and brings it forward.
     private static func activateOwner(of proc: Proc, in all: [Proc]) -> Bool {
         let byPid = Dictionary(all.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         var pid = proc.ppid
