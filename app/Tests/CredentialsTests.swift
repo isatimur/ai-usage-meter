@@ -153,4 +153,59 @@ final class CredentialsTests: XCTestCase {
         XCTAssertEqual(cache.usable(now: t1.addingTimeInterval(5 * 60)), "old")
         XCTAssertNil(cache.usable(now: t1.addingTimeInterval(31 * 60)))
     }
+
+    func testSecurityToolOutputLosesItsTrailingNewline() {
+        let raw = Data("{\"a\":1}\n".utf8)
+        XCTAssertEqual(Credentials.securityToolData(raw), Data("{\"a\":1}".utf8))
+        XCTAssertEqual(Credentials.securityToolData(Data("x\r\n".utf8)), Data("x".utf8))
+    }
+
+    func testEmptySecurityToolOutputIsNoAnswer() {
+        XCTAssertNil(Credentials.securityToolData(Data()))
+        XCTAssertNil(Credentials.securityToolData(Data("\n".utf8)))
+    }
+
+    /// `security -w` prints hex when the data holds a non-ASCII byte or a newline.
+    func testHexOutputIsDecoded() {
+        XCTAssertEqual(Credentials.securityToolData(Data("7b2261223a22c3a9227d\n".utf8)),
+                       Data(#"{"a":"é"}"#.utf8))
+        XCTAssertEqual(Credentials.securityToolData(Data("7b0a2261223a317d".utf8)),
+                       Data("{\n\"a\":1}".utf8))
+    }
+
+    func testPlainJsonIsNotDecodedAsHex() {
+        let json = Data(#"{"claudeAiOauth":{"accessToken":"abcdef"}}"#.utf8)
+        XCTAssertEqual(Credentials.securityToolData(json), json)
+    }
+
+    func testExitCodesMapToWhatToDoNext() {
+        let ok = Data("{}\n".utf8)
+        XCTAssertEqual(Credentials.classifyToolRead(status: 0, output: ok), .data(Data("{}".utf8)))
+        XCTAssertEqual(Credentials.classifyToolRead(status: 0, output: Data()), .failed)
+        XCTAssertEqual(Credentials.classifyToolRead(status: 44, output: Data()), .notFound)
+        for refused: Int32 in [128, 51, 36] {
+            XCTAssertEqual(Credentials.classifyToolRead(status: refused, output: Data()), .refused)
+        }
+        XCTAssertEqual(Credentials.classifyToolRead(status: 1, output: Data()), .failed)
+    }
+
+    private func sh(_ script: String, timeout: TimeInterval = 5) -> (status: Int32, output: Data)? {
+        Credentials.runTool(URL(fileURLWithPath: "/bin/sh"), ["-c", script], timeout: timeout)
+    }
+
+    func testRunToolReturnsOutputAndStatus() {
+        let r = sh("printf 'hi\\n'; exit 3")
+        XCTAssertEqual(r?.status, 3)
+        XCTAssertEqual(r?.output, Data("hi\n".utf8))
+    }
+
+    func testRunToolTimesOutAndStopsTheProgram() {
+        let start = Date()
+        XCTAssertNil(sh("sleep 10", timeout: 0.3))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    func testRunToolReturnsNilWhenTheProgramDoesNotExist() {
+        XCTAssertNil(Credentials.runTool(URL(fileURLWithPath: "/nonexistent/aium"), [], timeout: 1))
+    }
 }

@@ -120,6 +120,24 @@ enum Credentials {
         let preferred = UserDefaults.standard.string(forKey: accountKey)
         trace.info("keychain read starts: \(items.count) matching items, preferred account known: \(preferred != nil)")
         let found = pickClaudeLogin(items, preferred: preferred) { item in
+            // Claude Code writes the item with /usr/bin/security, so that tool is on the item's
+            // access list and reads it without a password. This also holds after Claude Code
+            // rewrites the item, which resets any "Always Allow" given to this app.
+            switch readWithSecurityTool(account: item.account) {
+            case .data(let data):
+                trace.info("keychain item read through the security tool")
+                return data
+            case .notFound:
+                trace.info("security tool: item not found")
+                return nil
+            case .refused:
+                // The user said no, or the keychain is locked. Do not show a second dialog.
+                trace.info("security tool: access refused")
+                denied = true
+                return nil
+            case .failed:
+                break
+            }
             trace.info("keychain item read (may show a macOS prompt)")
             let q: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
@@ -150,6 +168,95 @@ enum Credentials {
     }
 
     private static let service = "Claude Code-credentials"
+
+    /// What reading the item through `/usr/bin/security` gave.
+    enum ToolRead: Equatable {
+        case data(Data)   // the item's data
+        case notFound     // no such item: do not ask again
+        case refused      // the user said no, or the keychain is locked: do not ask again
+        case failed       // anything else (no tool, timeout, odd exit): the direct read may still work
+    }
+
+    /// Reads one item through `/usr/bin/security`. Arguments go straight to the process, never
+    /// through a shell. The output is not logged. The wait is long because the tool shows a
+    /// dialog when it lacks access, and the user needs time to answer it.
+    static func readWithSecurityTool(account: String, timeout: TimeInterval = 90) -> ToolRead {
+        guard let r = runTool(URL(fileURLWithPath: "/usr/bin/security"),
+                              ["find-generic-password", "-s", service, "-a", account, "-w"],
+                              timeout: timeout) else { return .failed }
+        return classifyToolRead(status: r.status, output: r.output)
+    }
+
+    /// Exit codes of `security` are the low byte of the OSStatus: 44 not found,
+    /// 128 cancelled by the user, 51 authorization failed, 36 interaction not allowed (locked).
+    static func classifyToolRead(status: Int32, output: Data) -> ToolRead {
+        switch status {
+        case 0:
+            guard let d = securityToolData(output) else { return .failed }
+            return .data(d)
+        case 44: return .notFound
+        case 128, 51, 36: return .refused
+        default: return .failed
+        }
+    }
+
+    /// `security -w` ends its output with a newline, and prints hex instead of text when the
+    /// data holds a non-ASCII or control byte. An empty answer is no answer.
+    static func securityToolData(_ raw: Data) -> Data? {
+        var d = raw
+        while let last = d.last, last == 0x0A || last == 0x0D { d.removeLast() }
+        if d.isEmpty { return nil }
+        // JSON starts with "{". Only an all-hex answer of even length is decoded.
+        if d.first != 0x7B, d.count % 2 == 0, let decoded = decodeHex(d) { return decoded }
+        return d
+    }
+
+    private static func decodeHex(_ d: Data) -> Data? {
+        var out = Data(capacity: d.count / 2)
+        var high: UInt8?
+        for c in d {
+            let v: UInt8
+            switch c {
+            case 0x30...0x39: v = c - 0x30
+            case 0x61...0x66: v = c - 0x61 + 10
+            case 0x41...0x46: v = c - 0x41 + 10
+            default: return nil
+            }
+            if let h = high { out.append(h << 4 | v); high = nil } else { high = v }
+        }
+        return out
+    }
+
+    private final class Capture: @unchecked Sendable { var data = Data() }
+
+    /// Runs a program and returns its exit status and standard output. Nil when it cannot start
+    /// or does not finish within `timeout` seconds (it is stopped then).
+    static func runTool(_ exe: URL, _ args: [String], timeout: TimeInterval) -> (status: Int32, output: Data)? {
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = args
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
+        do { try p.run() } catch { return nil }
+        let capture = Capture()
+        let readDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            capture.data = out.fileHandleForReading.readDataToEndOfFile()
+            readDone.signal()
+        }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            if done.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL) }
+            return nil
+        }
+        // A child of the tool could keep the pipe open. Do not wait for it for long.
+        if readDone.wait(timeout: .now() + 5) == .timedOut { return nil }
+        return (p.terminationStatus, capture.data)
+    }
 
     /// When any Claude Code item last changed. Listing attributes never raises a prompt.
     private static func newestKeychainChange() -> Date? {

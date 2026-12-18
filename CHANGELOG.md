@@ -8,6 +8,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 - Fixed: the "login expired" message named both Claude Code and Codex. Each tool now gets its own message and its own next step.
 - Fixed: after a "login expired" answer the app kept the old Claude token for 30 minutes, even when Claude Code had already refreshed it. The app now notices that the Keychain item changed (without a prompt) and reads the new login at once.
 - Added the macOS status code to the Keychain trace, so a failed read says why.
+- Fixed: macOS asked for the login password again and again. The app now reads the Claude Code login through `/usr/bin/security`, the tool Claude Code itself uses, so no password is normally needed. The direct read stays as a fallback. A "Deny" or a locked Keychain no longer brings a second dialog.
 
 ## [0.1.7] - 2026-11-26
 

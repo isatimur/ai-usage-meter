@@ -95,7 +95,7 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | `~/.claude/projects/**/*.jsonl` | Claude Code token usage |
 | `~/.codex/` sessions and state | Codex token usage |
 | OpenCode local database | OpenCode token usage |
-| Keychain item "Claude Code-credentials" | Claude plan limits (opt-in) |
+| Keychain item "Claude Code-credentials" (read by running `/usr/bin/security`, every 5 minutes) | Claude plan limits (opt-in) |
 | `~/.codex/auth.json` | Codex plan limits (opt-in) |
 | OpenRouter API key (stored in your Keychain) | OpenRouter key usage (optional) |
 | `status.claude.com`, `status.openai.com` (public, no login) | Incident line (opt-in) |
@@ -105,7 +105,7 @@ The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once pe
 
 ## Plan limits use unofficial endpoints
 
-The limit bars call private, undocumented endpoints of Anthropic and OpenAI, with your own login token. They can change or stop working at any time. Using them may not be allowed by the providers' terms, and this project has not checked them. The feature has its own switch in Settings. When you turn it on, macOS asks once whether the app may read the "Claude Code-credentials" Keychain item. Choose "Always Allow".
+The limit bars call private, undocumented endpoints of Anthropic and OpenAI, with your own login token. They can change or stop working at any time. Using them may not be allowed by the providers' terms, and this project has not checked them. The feature has its own switch in Settings. When you turn it on, the app reads the "Claude Code-credentials" Keychain item through Apple's `/usr/bin/security` tool, which Claude Code itself uses to write it, so macOS normally asks for no password. If that read fails, the app falls back to a direct read, and macOS asks once: choose "Always Allow" only when the dialog names AI Usage Meter. If you click "Deny", or the Keychain is locked, the app does not ask again for an hour.
 
 ## Not supported
 

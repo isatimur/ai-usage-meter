@@ -65,7 +65,7 @@ struct SettingsView: View {
                     .onChange(of: showLimits) { _, _ in model.refreshLimitsIfDue(force: true) }
                 Toggle("Send notifications (limits at 75% and 90%, fast usage, budget)", isOn: $notifyLimits)
                     .onChange(of: notifyLimits) { _, on in if on { Notifier.requestAccess() } }
-                Text("The app reads your Claude Code login (Keychain, macOS asks once) and your Codex login (~/.codex/auth.json). Every 5 minutes it asks the Anthropic and OpenAI servers for your limits. It does not store tokens anywhere. These requests are unofficial and may stop working.")
+                Text("The app reads your Claude Code login (Keychain, through Apple’s security tool; macOS normally asks for no password) and your Codex login (~/.codex/auth.json). Every 5 minutes it asks the Anthropic and OpenAI servers for your limits. It does not store tokens anywhere. These requests are unofficial and may stop working.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Provider status") {
