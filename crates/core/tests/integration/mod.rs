@@ -15,4 +15,5 @@ mod report;
 mod reprice;
 mod sessions;
 mod status;
+mod statusline;
 mod unknown_tool;

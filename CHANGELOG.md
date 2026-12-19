@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: `aium statusline` and `aium limits`. Claude Code passes its official 5-hour and weekly limits to the status line command. `aium` saves them, so the app and the CLI show real limits with no network call and no token. `aium statusline` prints a line like `5h 93% · week 41%` and never scans logs. `aium limits` lists live windows, prints `stale` in its JSON, and exits with code 10, 11, 20 or 30 for a script to act on.
+
 ## [0.1.8] - 2026-12-18
 
 - Changed: the Rust code now follows edition 2024 with private modules and explicit exports. Behaviour is the same.

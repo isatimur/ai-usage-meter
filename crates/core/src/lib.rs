@@ -12,6 +12,7 @@ mod privacy;
 mod privacy_fix;
 mod report;
 mod status;
+mod statusline;
 
 pub use aggregate::{Range, SessionInfo, Summary, Totals};
 pub use budget::{BudgetForecast, BudgetStatus, forecast as forecast_budget};
@@ -42,4 +43,7 @@ pub use privacy_fix::{Change, apply as apply_privacy_fix, plan as plan_privacy_f
 pub use status::{
     CLAUDE_STATUS, Level as StatusLevel, OPENAI_STATUS, ProviderStatus, StatusError,
     fetch_with as fetch_status_with, parse as parse_status,
+};
+pub use statusline::{
+    Capture, CapturedWindow, capture_path, load as load_capture, save as save_capture,
 };

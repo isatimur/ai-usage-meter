@@ -1,7 +1,15 @@
-use aium_core::{Cache, PriceTable, Range, Totals};
+use aium_core::{Cache, Capture, LimitWindow, PaceStatus, PriceTable, Range, Totals};
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+const STATUSLINE_STDIN_LIMIT: u64 = 1024 * 1024;
+const DEFAULT_WARN_PERCENT: f64 = 90.0;
+const EXIT_WARN: u8 = 10;
+const EXIT_FULL: u8 = 11;
+const EXIT_STALE: u8 = 20;
+const EXIT_NO_CAPTURE: u8 = 30;
 
 struct Args {
     range: Range,
@@ -16,7 +24,7 @@ struct Args {
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     if it.next().as_deref() != Some("summary") {
-        return Err("usage: aium privacy [--json] [--home PATH]\n       aium summary [--range today|week|month] [--json|--oneline] [--home PATH] [--tz IANA] [--now ISO8601]".into());
+        return Err("usage: aium privacy [--json] [--home PATH]\n       aium statusline [--home PATH]\n       aium limits [--json] [--warn PERCENT] [--home PATH]\n       aium summary [--range today|week|month] [--json|--oneline] [--home PATH] [--tz IANA] [--now ISO8601]".into());
     }
     let mut args = Args {
         range: Range::Today,
@@ -183,19 +191,187 @@ fn run_privacy() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().nth(1).as_deref() == Some("privacy") {
-        return run_privacy();
+fn locations(
+    home_override: &Option<PathBuf>,
+) -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
+    Ok(match home_override {
+        Some(h) => (h.clone(), h.join(".ai-usage-meter")),
+        None => {
+            let real_home = PathBuf::from(std::env::var("HOME")?);
+            let data_dir = real_home.join("Library/Application Support/ai-usage-meter");
+            (real_home, data_dir)
+        }
+    })
+}
+
+fn home_flag(first_flag_index: usize) -> Result<Option<PathBuf>, String> {
+    let mut it = std::env::args().skip(first_flag_index);
+    let mut home = None;
+    while let Some(flag) = it.next() {
+        match flag.as_str() {
+            "--home" => home = Some(PathBuf::from(it.next().ok_or("--home needs a value")?)),
+            other => return Err(format!("unknown flag '{other}'")),
+        }
+    }
+    Ok(home)
+}
+
+fn now_ms() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+fn short_label(label: &str) -> &str {
+    match label {
+        "5 hours" => "5h",
+        "Week" => "week",
+        other => other,
+    }
+}
+
+fn limits_line(capture: &Capture, now: i64) -> String {
+    capture
+        .live_windows(now)
+        .iter()
+        .map(|w| format!("{} {:.0}%", short_label(&w.label), w.percent))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn run_statusline() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let home_override = home_flag(2)?;
+    let mut body = String::new();
+    let _ = std::io::stdin()
+        .take(STATUSLINE_STDIN_LIMIT)
+        .read_to_string(&mut body);
+    let now = now_ms();
+    let Some(capture) = Capture::parse(&body, now).filter(|c| !c.windows.is_empty()) else {
+        return Ok(ExitCode::SUCCESS);
+    };
+    if let Ok((_, data_dir)) = locations(&home_override) {
+        let _ = aium_core::save_capture(&data_dir, &capture);
+    }
+    println!("{}", limits_line(&capture, now));
+    Ok(ExitCode::SUCCESS)
+}
+
+struct LimitsArgs {
+    json: bool,
+    warn_percent: f64,
+    home: Option<PathBuf>,
+}
+
+fn parse_limits_args() -> Result<LimitsArgs, String> {
+    let mut args = LimitsArgs {
+        json: false,
+        warn_percent: DEFAULT_WARN_PERCENT,
+        home: None,
+    };
+    let mut it = std::env::args().skip(2);
+    while let Some(flag) = it.next() {
+        match flag.as_str() {
+            "--json" => args.json = true,
+            "--warn" => {
+                let v = it.next().ok_or("--warn needs a value")?;
+                args.warn_percent = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|p| p.is_finite() && (0.0..=100.0).contains(p))
+                    .ok_or_else(|| format!("bad --warn '{v}'"))?;
+            }
+            "--home" => args.home = Some(PathBuf::from(it.next().ok_or("--home needs a value")?)),
+            other => return Err(format!("unknown flag '{other}'")),
+        }
+    }
+    Ok(args)
+}
+
+fn resets_in(resets_at_ms: i64, now: i64) -> String {
+    let minutes = (resets_at_ms.saturating_sub(now) / 60_000).max(0);
+    format!("{}h {:02}m", minutes / 60, minutes % 60)
+}
+
+fn pace_text(window: &LimitWindow) -> String {
+    match &window.pace {
+        Some(p) if p.status == PaceStatus::RunsOut => "runs out before reset".into(),
+        Some(_) => "on pace".into(),
+        None => "-".into(),
+    }
+}
+
+fn exit_code_for(capture: &Capture, now: i64, warn_percent: f64) -> u8 {
+    let Some(limits) = capture.fresh_limits(now) else {
+        return EXIT_STALE;
+    };
+    let highest = limits.windows.iter().map(|w| w.percent).fold(0.0, f64::max);
+    if highest >= 100.0 {
+        EXIT_FULL
+    } else if highest >= warn_percent {
+        EXIT_WARN
+    } else {
+        0
+    }
+}
+
+fn run_limits() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let args = parse_limits_args()?;
+    let (_, data_dir) = locations(&args.home)?;
+    let Some(capture) = aium_core::load_capture(&data_dir) else {
+        println!("No Claude Code limits captured yet. Set up the status line: see the README.");
+        return Ok(ExitCode::from(EXIT_NO_CAPTURE));
+    };
+    let now = now_ms();
+    let limits = capture.live_limits(now);
+    if args.json {
+        let windows: Vec<_> = limits
+            .windows
+            .iter()
+            .map(|w| {
+                serde_json::json!({
+                    "label": w.label,
+                    "percent": w.percent,
+                    "resets_at_ms": w.resets_at_ms,
+                    "pace": w.pace,
+                })
+            })
+            .collect();
+        let body = serde_json::json!({
+            "schema_version": 1,
+            "source": "official",
+            "captured_at_ms": capture.captured_at_ms,
+            "stale": capture.is_stale(now),
+            "windows": windows,
+        });
+        println!("{}", serde_json::to_string_pretty(&body)?);
+    } else {
+        for w in &limits.windows {
+            println!(
+                "{:<10} {:>5.1}%  resets in {}  {}",
+                w.label,
+                w.percent,
+                resets_in(w.resets_at_ms.unwrap_or(now), now),
+                pace_text(w)
+            );
+        }
+        if capture.is_stale(now) {
+            println!("Captured more than 10 minutes ago. Use Claude Code to refresh it.");
+        }
+    }
+    Ok(ExitCode::from(exit_code_for(
+        &capture,
+        now,
+        args.warn_percent,
+    )))
+}
+
+fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    match std::env::args().nth(1).as_deref() {
+        Some("privacy") => return run_privacy().map(|()| ExitCode::SUCCESS),
+        Some("statusline") => return run_statusline(),
+        Some("limits") => return run_limits(),
+        _ => {}
     }
     let args = parse_args()?;
-    let real_home = PathBuf::from(std::env::var("HOME")?);
-    let (home, data_dir) = match &args.home {
-        Some(h) => (h.clone(), h.join(".ai-usage-meter")),
-        None => (
-            real_home.clone(),
-            real_home.join("Library/Application Support/ai-usage-meter"),
-        ),
-    };
+    let (home, data_dir) = locations(&args.home)?;
     let system_tz = jiff::tz::TimeZone::system()
         .iana_name()
         .unwrap_or("UTC")
@@ -223,11 +399,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     if args.json {
         println!("{}", serde_json::to_string_pretty(&summary)?);
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if args.oneline {
         println!("{}", oneline(&args.range_name, &summary));
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     println!(
         "Range: {}{}",
@@ -242,12 +418,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     section("By tool", &summary.by_tool, 10);
     section("By model", &summary.by_model, 10);
     section("By project", &summary.by_project, 10);
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("aium: {e}");
             ExitCode::from(2)
