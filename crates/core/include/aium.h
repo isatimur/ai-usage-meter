@@ -22,6 +22,8 @@ char *aium_privacy_disable(int apply);
 
 char *aium_limits(const char *claude_token, const char *codex_token, const char *codex_account);
 
+char *aium_claude_capture(const char *home);
+
 char *aium_openrouter_key_usage(const char *key);
 
 void aium_free(char *s);

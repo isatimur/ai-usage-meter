@@ -1,6 +1,6 @@
 use aium_core::{
-    aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage, aium_refresh,
-    aium_sessions, aium_summary,
+    Capture, aium_claude_capture, aium_daily_note, aium_free, aium_limits,
+    aium_openrouter_key_usage, aium_refresh, aium_sessions, aium_summary, save_capture,
 };
 use serde_json::Value;
 use std::ffi::{CStr, CString, c_char};
@@ -89,6 +89,65 @@ fn limits_without_tokens_skip_the_network() {
     }
 }
 
+fn capture_home(name: &str) -> std::path::PathBuf {
+    let home = std::env::temp_dir().join(format!("aium-ffi-capture-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&home).ok();
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
+
+fn data_dir(home: &std::path::Path) -> std::path::PathBuf {
+    home.join("Library/Application Support/ai-usage-meter")
+}
+
+fn payload(now_ms: i64) -> String {
+    let five_hour = (now_ms + 3_600_000) / 1000;
+    let week = (now_ms + 86_400_000) / 1000;
+    format!(
+        r#"{{"rate_limits":{{"five_hour":{{"used_percentage":42.0,"resets_at":{five_hour}}},"seven_day":{{"used_percentage":10.0,"resets_at":{week}}}}}}}"#
+    )
+}
+
+#[test]
+fn claude_capture_is_null_without_a_file() {
+    let home = capture_home("none");
+    unsafe {
+        let r = take(aium_claude_capture(c(home.to_str().unwrap()).as_ptr()));
+        assert!(r.is_null(), "{r}");
+        let r = take(aium_claude_capture(ptr::null()));
+        assert!(r["error"].is_string(), "{r}");
+    }
+}
+
+#[test]
+fn claude_capture_returns_the_windows_of_a_fresh_capture() {
+    let home = capture_home("fresh");
+    let now = jiff::Timestamp::now().as_millisecond();
+    let capture = Capture::parse(&payload(now), now).unwrap();
+    save_capture(&data_dir(&home), &capture).unwrap();
+    unsafe {
+        let r = take(aium_claude_capture(c(home.to_str().unwrap()).as_ptr()));
+        assert_eq!(r["source"], "official", "{r}");
+        let windows = r["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 2, "{r}");
+        assert_eq!(windows[0]["label"], "5 hours");
+        assert_eq!(windows[0]["percent"], 42.0);
+    }
+}
+
+#[test]
+fn claude_capture_is_null_when_stale() {
+    let home = capture_home("stale");
+    let now = jiff::Timestamp::now().as_millisecond();
+    let captured_at = now - 3_600_000;
+    let capture = Capture::parse(&payload(captured_at), captured_at).unwrap();
+    save_capture(&data_dir(&home), &capture).unwrap();
+    unsafe {
+        let r = take(aium_claude_capture(c(home.to_str().unwrap()).as_ptr()));
+        assert!(r.is_null(), "{r}");
+    }
+}
+
 #[test]
 fn header_declares_every_exported_function() {
     let header = std::fs::read_to_string(
@@ -101,6 +160,7 @@ fn header_declares_every_exported_function() {
         "aium_sessions",
         "aium_daily_note",
         "aium_limits",
+        "aium_claude_capture",
         "aium_openrouter_key_usage",
         "aium_free",
     ] {

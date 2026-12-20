@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Changed: the app shows Claude limits from a fresh status line capture first. It then makes no Keychain read and no network call for Claude, so the password prompt does not appear.
+
 - Added: `aium statusline` and `aium limits`. Claude Code passes its official 5-hour and weekly limits to the status line command. `aium` saves them, so the app and the CLI show real limits with no network call and no token. `aium statusline` prints a line like `5h 93% · week 41%` and never scans logs. `aium limits` lists live windows, prints `stale` in its JSON, and exits with code 10, 11, 20 or 30 for a script to act on.
 
 ## [0.1.8] - 2026-12-18

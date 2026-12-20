@@ -99,4 +99,54 @@ final class CoreBridgeTests: XCTestCase {
     func testPrivacyFindingsDecodeFromTheRealCore() throws {
         XCTAssertNoThrow(try CoreBridge.privacy())
     }
+
+    func testCaptureJsonDecodesWithItsSource() throws {
+        let json = #"{"plan":null,"windows":[{"label":"5 hours","percent":42.0,"resets_at_ms":1700000000000,"pace":null}],"source":"official"}"#
+        let l = try XCTUnwrap(CoreBridge.decodeCapture(Data(json.utf8)))
+        XCTAssertEqual(l.source, "official")
+        XCTAssertEqual(l.windows?.first?.percent, 42.0)
+    }
+
+    func testNullCaptureDecodesToNil() {
+        XCTAssertNil(CoreBridge.decodeCapture(Data("null".utf8)))
+    }
+
+    func testToolLimitsWithoutSourceStillDecodes() throws {
+        let l: ToolLimits = try decode(#"{"plan":"plus","windows":[]}"#)
+        XCTAssertNil(l.source)
+    }
+
+    func testClaudeCaptureIsNilForAHomeWithoutACapture() {
+        XCTAssertNil(CoreBridge.claudeCapture(home: "/nonexistent-aium-home"))
+    }
+
+    @MainActor
+    func testMergeReplacesClaudeAndKeepsCodex() {
+        let capture = ToolLimits(plan: nil, windows: [], error: nil, kind: nil, source: "official")
+        let codex = ToolLimits(plan: "plus", windows: [], error: nil, kind: nil, source: nil)
+        let old = ToolLimits(plan: "max", windows: [], error: nil, kind: nil, source: nil)
+        let merged = UsageModel.merge(capture: capture, fetched: LimitsBundle(claude: old, codex: codex))
+        XCTAssertEqual(merged?.claude?.source, "official")
+        XCTAssertEqual(merged?.codex?.plan, "plus")
+    }
+
+    @MainActor
+    func testMergeKeepsFetchedWithoutACapture() {
+        let old = ToolLimits(plan: "max", windows: [], error: nil, kind: nil, source: nil)
+        let merged = UsageModel.merge(capture: nil, fetched: LimitsBundle(claude: old, codex: nil))
+        XCTAssertEqual(merged?.claude?.plan, "max")
+    }
+
+    @MainActor
+    func testMergeWithNothingGivesNil() {
+        XCTAssertNil(UsageModel.merge(capture: nil, fetched: nil))
+    }
+
+    @MainActor
+    func testMergeWithCaptureAndNoFetchKeepsTheCapture() {
+        let capture = ToolLimits(plan: nil, windows: [], error: nil, kind: nil, source: "official")
+        let merged = UsageModel.merge(capture: capture, fetched: nil)
+        XCTAssertEqual(merged?.claude?.source, "official")
+        XCTAssertNil(merged?.codex)
+    }
 }
