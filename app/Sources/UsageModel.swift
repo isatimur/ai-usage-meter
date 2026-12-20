@@ -43,18 +43,22 @@ final class UsageModel: ObservableObject {
         lastLimitsFetch = Date()
         if force { Credentials.resetBackoff() }
         Task.detached {
+            let capture = CoreBridge.claudeCapture(home: NSHomeDirectory())
             var claude: String?
             var note: String?
-            switch Credentials.claudeAccess() {
-            case .token(let t): claude = t
-            case .denied:
-                note = "No access to the Keychain, so Claude limits are off. Click “Refresh”. If macOS asks, choose “Always Allow” only when the dialog names AI Usage Meter."
-            case .missing: break
+            if capture == nil {
+                switch Credentials.claudeAccess() {
+                case .token(let t): claude = t
+                case .denied:
+                    note = "No access to the Keychain, so Claude limits are off. Click “Refresh”. If macOS asks, choose “Always Allow” only when the dialog names AI Usage Meter."
+                case .missing: break
+                }
             }
             let codex = Credentials.codexAuth()
-            let bundle = try? CoreBridge.limits(
+            let fetched = try? CoreBridge.limits(
                 claudeToken: claude, codexToken: codex?.token, codexAccount: codex?.account)
-            if bundle?.claude?.isExpiredLogin == true { Credentials.markClaudeTokenExpired() }
+            if capture == nil, fetched?.claude?.isExpiredLogin == true { Credentials.markClaudeTokenExpired() }
+            let bundle = Self.merge(capture: capture, fetched: fetched)
             await MainActor.run {
                 self.keychainNote = note
                 if let bundle {
@@ -64,6 +68,11 @@ final class UsageModel: ObservableObject {
                 self.isFetchingLimits = false
             }
         }
+    }
+
+    nonisolated static func merge(capture: ToolLimits?, fetched: LimitsBundle?) -> LimitsBundle? {
+        guard let capture else { return fetched }
+        return LimitsBundle(claude: capture, codex: fetched?.codex)
     }
 
     @Published var status: StatusBundle?

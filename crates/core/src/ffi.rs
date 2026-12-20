@@ -183,6 +183,26 @@ pub unsafe extern "C" fn aium_limits(
 }
 
 #[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn aium_claude_capture(home: *const c_char) -> *mut c_char {
+    let home = unsafe { arg(home, "home") };
+    run(move || {
+        let data_dir = PathBuf::from(home?).join("Library/Application Support/ai-usage-meter");
+        let now = jiff::Timestamp::now().as_millisecond();
+        let fresh = crate::load_capture(&data_dir).and_then(|c| c.fresh_limits(now));
+        let value = match fresh {
+            Some(limits) => {
+                let mut v = serde_json::to_value(limits).map_err(|e| e.to_string())?;
+                v["source"] = json!("official");
+                v
+            }
+            None => serde_json::Value::Null,
+        };
+        Ok(value.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn aium_daily_note() -> *mut c_char {
     run(|| {
         let guard = lock();

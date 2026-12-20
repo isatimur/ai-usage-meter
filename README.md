@@ -126,6 +126,7 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | OpenCode local database | OpenCode token usage |
 | Keychain item "Claude Code-credentials" (read by running `/usr/bin/security`, every 5 minutes) | Claude plan limits (opt-in) |
 | `~/.codex/auth.json` | Codex plan limits (opt-in) |
+| `claude-rate-limits.json` in the app data folder (local, mode 0600; holds only percent and reset times) | Official Claude limits from the status line, no Keychain or network |
 | OpenRouter API key (stored in your Keychain) | OpenRouter key usage (optional) |
 | `status.claude.com`, `status.openai.com` (public, no login) | Incident line (opt-in) |
 | Process list (`ps`, `lsof`), only when you click a session | Find the terminal that runs that session |
@@ -133,6 +134,8 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once per limits poll (every 5 minutes). The app holds them in memory and never writes them to disk or logs them. The app also writes: the Obsidian note to the folder you choose, and its own cache.
 
 ## Plan limits use unofficial endpoints
+
+If you set up the status line (see [Official limits from Claude Code's status line](#official-limits-from-claude-codes-status-line)), the app uses the captured Claude limits first. While a capture is under 10 minutes old, the app makes no Keychain read and no network call for Claude.
 
 The limit bars call private, undocumented endpoints of Anthropic and OpenAI, with your own login token. They can change or stop working at any time. Using them may not be allowed by the providers' terms, and this project has not checked them. The feature has its own switch in Settings. When you turn it on, the app reads the "Claude Code-credentials" Keychain item through Apple's `/usr/bin/security` tool, which Claude Code itself uses to write it, so macOS normally asks for no password. If that read fails, the app falls back to a direct read, and macOS asks once: choose "Always Allow" only when the dialog names AI Usage Meter. If you click "Deny", or the Keychain is locked, the app does not ask again for an hour.
 

@@ -19,8 +19,8 @@ pub use budget::{BudgetForecast, BudgetStatus, forecast as forecast_budget};
 pub use cache::{Cache, RefreshStats};
 pub use event::{CostSource, Tool, UsageEvent};
 pub use ffi::{
-    aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage, aium_refresh,
-    aium_sessions, aium_summary,
+    aium_claude_capture, aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage,
+    aium_refresh, aium_sessions, aium_summary,
 };
 pub use limits::{
     CLAUDE_BASE, CODEX_BASE, LimitWindow, LimitsError, ToolLimits, fetch_claude_with,

@@ -89,6 +89,7 @@ struct ToolLimits: Decodable {
     let windows: [LimitWindow]?
     let error: String?
     let kind: String?
+    let source: String?
 
     var isExpiredLogin: Bool { kind == "expired" }
 }
@@ -202,6 +203,17 @@ enum CoreBridge {
 
     static func limits(claudeToken: String?, codexToken: String?, codexAccount: String?) throws -> LimitsBundle {
         try decode(try call { aium_limits(claudeToken, codexToken, codexAccount) })
+    }
+
+    static func claudeCapture(home: String) -> ToolLimits? {
+        guard let data = try? call({ aium_claude_capture(home) }) else { return nil }
+        return decodeCapture(data)
+    }
+
+    static func decodeCapture(_ data: Data) -> ToolLimits? {
+        guard let text = String(data: data, encoding: .utf8),
+              text.trimmingCharacters(in: .whitespacesAndNewlines) != "null" else { return nil }
+        return try? decode(data)
     }
 
     static func budget(spent: Double, budget: Double) throws -> BudgetForecast? {
