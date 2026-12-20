@@ -74,6 +74,35 @@ Without `--disable`, `aium privacy` only reads your local config and environment
 { "statusLine": { "type": "command", "command": "aium summary --oneline" } }
 ```
 
+## Official limits from Claude Code's status line
+
+Claude Code hands its real 5-hour and weekly limits to the status line command. `aium` saves them. It makes no network call and needs no token. Add this to `~/.claude/settings.json`:
+
+```json
+{ "statusLine": { "type": "command", "command": "aium statusline" } }
+```
+
+`aium statusline` saves the limits and prints one line, for example `5h 93% · week 41%`. It reads no logs, so it is instant. It ignores read and save errors, so a bad capture never breaks your status line. A payload with no limits never replaces a good capture. To see cost in the status line, use `aium summary --oneline` instead.
+
+`aium` writes the capture to `~/Library/Application Support/ai-usage-meter/claude-rate-limits.json` with mode 0600.
+
+- `aium limits` prints a table: window, percent, time to reset, pace.
+- `aium limits --json` prints the same data as JSON.
+- `aium limits --warn 80` warns from 80 percent. The default is 90. The value must be a number from 0 to 100.
+
+The JSON has these fields: `schema_version`, `source`, `captured_at_ms`, `stale`, and `windows` (each with `label`, `percent`, `resets_at_ms`, `pace`). Only windows that have not reset yet are listed.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | All windows are under the warn percent |
+| 10 | At least one window is at or over the warn percent |
+| 11 | At least one window is at 100 percent |
+| 20 | The capture is older than 10 minutes, or all windows have reset |
+| 30 | No capture yet |
+| 2 | Usage error or other failure |
+
+The output is still printed for codes 10, 11 and 20.
+
 ## Build
 
 Requirements: Rust 1.89 or newer via [rustup](https://rustup.rs) (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), Xcode 15+, `xcodegen`. macOS 14 or newer. The Rust core and the CLI also build and test on Linux.
