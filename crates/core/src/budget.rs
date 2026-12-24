@@ -20,7 +20,7 @@ pub fn forecast(spent: f64, budget: f64, day: u32, days_in_month: u32) -> Option
     if budget <= 0.0 || day == 0 || days_in_month == 0 || spent < 0.0 {
         return None;
     }
-    let projected = (day >= 3).then(|| spent / day as f64 * days_in_month as f64);
+    let projected = (day >= 3).then_some(spent / day as f64 * days_in_month as f64);
     let status = if spent >= budget {
         BudgetStatus::Exceeded
     } else if projected.is_some_and(|p| p > budget) {
