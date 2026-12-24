@@ -103,6 +103,33 @@ The JSON has these fields: `schema_version`, `source`, `captured_at_ms`, `stale`
 
 The output is still printed for codes 10, 11 and 20.
 
+## Event hooks
+
+The app can run a program of yours when a limit changes. Create `~/Library/Application Support/ai-usage-meter/hooks.json`:
+
+```json
+{
+  "hooks": [
+    { "event": "quota_low", "command": ["/Users/me/bin/notify-phone", "limit"] },
+    { "event": "quota_reset", "command": ["/Users/me/bin/limit-is-back"] },
+    { "event": "refresh_failed", "command": ["/Users/me/bin/login-again"] }
+  ]
+}
+```
+
+| Event | When it fires |
+|-------|---------------|
+| `quota_low` | A window reaches 75% or 90%, or its pace says it runs out. Once per level and window. |
+| `quota_reset` | A window that was at 75% or more starts a new period. |
+| `refresh_failed` | The limits of a tool cannot be read. Once per failure streak. `AIUM_LEVEL` is `expired` for an expired login, else `error`. |
+
+The program gets these variables: `AIUM_EVENT`, `AIUM_TOOL`, `AIUM_WINDOW`, `AIUM_LEVEL`, `AIUM_PERCENT` and, when known, `AIUM_RESETS_AT` (epoch seconds). The only other variables are `PATH` and `HOME`.
+
+- The path of the program must be absolute. The app starts it directly, with no shell, so write a wrapper script if you need one.
+- The program has 10 seconds. Its input and output go nowhere.
+- Hooks work with Claude and Codex limits and only while the app runs. A hook never switches an account or a tool. That stays your command.
+- The app reads this file from disk only. It downloads no hook and sends nothing.
+
 ## Build
 
 Requirements: Rust 1.89 or newer via [rustup](https://rustup.rs) (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), Xcode 15+, `xcodegen`. macOS 14 or newer. The Rust core and the CLI also build and test on Linux.

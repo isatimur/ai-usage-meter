@@ -14,13 +14,7 @@ enum Notifier {
         for (tool, limits) in [("Claude", bundle.claude), ("Codex", bundle.codex)] {
             for w in limits?.windows ?? [] {
                 let window = "\(tool)|\(w.label)|\(w.resetsAtMs ?? 0)"
-                var alerts: [(String, String)] = []
-                if w.percent >= 90 { alerts.append(("90", "\(Int(w.percent.rounded()))% used")) }
-                else if w.percent >= 75 { alerts.append(("75", "\(Int(w.percent.rounded()))% used")) }
-                if let p = w.pace, p.status == "runs_out", w.percent < 90, let at = p.runsOutAt {
-                    alerts.append(("pace", "at this pace the limit runs out in \(Format.duration(max(0, at.timeIntervalSinceNow)))"))
-                }
-                for (level, text) in alerts where !sent.contains("\(window)|\(level)") {
+                for (level, text) in LimitAlerts.levels(for: w) where !sent.contains("\(window)|\(level)") {
                     sent.insert("\(window)|\(level)")
                     post(title: "\(tool): “\(w.label)” limit", body: text)
                 }
