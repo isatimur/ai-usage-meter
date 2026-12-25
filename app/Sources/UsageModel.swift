@@ -64,6 +64,7 @@ final class UsageModel: ObservableObject {
                 if let bundle {
                     self.limits = bundle
                     Notifier.check(bundle)
+                    HookRunner.process(bundle)
                 }
                 self.isFetchingLimits = false
             }

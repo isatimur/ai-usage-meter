@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: event hooks. A `hooks.json` file in the data folder runs a program of yours on `quota_low`, `quota_reset` and `refresh_failed`. The program starts directly, with no shell, with a short environment and a 10 second limit. The app reads no remote config and sends nothing.
+
 ## [0.1.9] - 2026-12-20
 
 - Removed: all comments from the code. Behaviour is the same.
