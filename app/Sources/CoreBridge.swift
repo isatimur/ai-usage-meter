@@ -11,6 +11,14 @@ enum UsageRange: String, CaseIterable, Identifiable {
         }
     }
 
+    var shortPhrase: String {
+        switch self {
+        case .today: "today"
+        case .week: "this week"
+        case .month: "this month"
+        }
+    }
+
     var periodPhrase: String {
         switch self {
         case .today: "today (since 00:00)"
@@ -48,6 +56,8 @@ struct Summary: Decodable {
     let byProject: [String: Totals]
     let byDay: [DayEntry]
     let costIncomplete: Bool
+    let cacheSavedUsd: Double?
+    let cacheSavedIncomplete: Bool?
 }
 
 struct SessionInfo: Decodable, Identifiable {

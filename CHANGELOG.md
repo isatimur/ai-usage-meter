@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: "Prompt cache saved you about $X" line in the popover and in `aium summary`, with the JSON fields `cache_saved_usd` and `cache_saved_incomplete`. It is cache-read tokens times the gap between the input rate and the cache-read rate, at base rates, so it is an estimate. A model with no price makes it "at least".
+
 - Added: event hooks. A `hooks.json` file in the data folder runs a program of yours on `quota_low`, `quota_reset` and `refresh_failed`. The program starts directly, with no shell, with a short environment and a 10 second limit. The app reads no remote config and sends nothing.
 
 ## [0.1.9] - 2026-12-20
