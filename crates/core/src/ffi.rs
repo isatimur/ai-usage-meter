@@ -1,4 +1,4 @@
-use crate::aggregate::Range;
+use crate::aggregate::{Range, attach_cache_savings};
 use crate::cache::Cache;
 use crate::openrouter::{DEFAULT_BASE, fetch_key_usage};
 use crate::pricing::PriceTable;
@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+static PRICES: Mutex<Option<PriceTable>> = Mutex::new(None);
 
 fn to_c(s: String) -> *mut c_char {
     CString::new(s)
@@ -53,6 +54,7 @@ pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
                 .with_overrides(&overrides)
                 .map_err(|e| e.to_string())?;
         }
+        *PRICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(prices.clone());
         let mut guard = lock();
         if guard.is_none() {
             let tz = jiff::tz::TimeZone::system()
@@ -88,7 +90,11 @@ pub unsafe extern "C" fn aium_summary(range: *const c_char) -> *mut c_char {
             .ok_or_else(|| format!("unknown range '{range}' (today, week, month)"))?;
         let guard = lock();
         let cache = guard.as_ref().ok_or("call aium_refresh first")?;
-        serde_json::to_string(&cache.summary(parsed)).map_err(|e| e.to_string())
+        let mut summary = cache.summary(parsed);
+        if let Some(prices) = PRICES.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            attach_cache_savings(&mut summary, prices);
+        }
+        serde_json::to_string(&summary).map_err(|e| e.to_string())
     })
 }
 

@@ -319,3 +319,49 @@ fn bundled_table_prices_a_real_model() {
     t.price(&mut e);
     assert!(e.cost_usd.unwrap() > 0.0);
 }
+
+#[test]
+fn cache_saving_is_the_gap_between_input_and_cache_read_rates() {
+    let t = PriceTable::from_json_str(TABLE).unwrap();
+    close(t.cache_saving("claude-x", 1_000_000), 2.7);
+}
+
+#[test]
+fn cache_saving_is_zero_without_cache_reads_even_for_unknown_models() {
+    let t = PriceTable::from_json_str(TABLE).unwrap();
+    close(t.cache_saving("mystery", 0), 0.0);
+}
+
+#[test]
+fn cache_saving_is_unknown_for_missing_model_or_cache_rate() {
+    let t = PriceTable::from_json_str(TABLE).unwrap();
+    assert_eq!(t.cache_saving("mystery", 10), None);
+    assert_eq!(t.cache_saving("no-cache-model", 10), None);
+}
+
+#[test]
+fn summary_attaches_cache_savings_and_flags_unpriced_models() {
+    use aium_core::{Summary, Totals, attach_cache_savings};
+    let t = PriceTable::from_json_str(TABLE).unwrap();
+    let mut s = Summary::default();
+    s.by_model.insert(
+        "claude-x".into(),
+        Totals {
+            cache_read: 2_000_000,
+            ..Totals::default()
+        },
+    );
+    attach_cache_savings(&mut s, &t);
+    assert!((s.cache_saved_usd - 5.4).abs() < 1e-9);
+    assert!(!s.cache_saved_incomplete);
+    s.by_model.insert(
+        "mystery".into(),
+        Totals {
+            cache_read: 5,
+            ..Totals::default()
+        },
+    );
+    attach_cache_savings(&mut s, &t);
+    assert!(s.cache_saved_incomplete);
+    assert!((s.cache_saved_usd - 5.4).abs() < 1e-9);
+}
