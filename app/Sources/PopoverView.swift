@@ -204,6 +204,10 @@ struct PopoverView: View {
                     Text(e).font(.caption).foregroundStyle(.red)
                 }
                 ForEach(t.windows ?? []) { limitRow($0) }
+                if t.windows != nil, let fact = LimitPeaks.line(streak: model.limitPeaks.streak(tool: name)) {
+                    Text(fact).font(.caption).foregroundStyle(.green)
+                        .help("Counts days when the app read these limits and saw no window at 100%. It cannot see a limit you hit while the app was closed.")
+                }
             }
         }
     }

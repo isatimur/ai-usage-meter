@@ -10,6 +10,7 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 - **Views:** today, 7 days, month. Totals by tool, model and project. A session list with live sessions.
 - **Plan limits:** the 5-hour and weekly windows for Claude and Codex (opt-in; read the [warning on unofficial endpoints](#plan-limits-use-unofficial-endpoints) first).
 - **Forecast:** under each limit bar, "at this pace the limit runs out in 1 h 49 min, before the reset", shown only when you are on pace to run out. It is a straight-line estimate.
+- **Streak:** "6 days in a row under your limit", for each tool. A day counts when the app read that tool's limits on that day and saw no window at 100%. A day with no reading ends the streak. The app cannot see a limit that you hit while it was closed, or a window that the source does not report (the status line gives only the 5-hour and weekly windows). The app keeps one daily peak per window on your Mac.
 - **Daily chart:** one bar per day for the 7-day and month views, with the most expensive day highlighted.
 - **Jump to the terminal:** click a session to open the terminal that runs it. It matches the running `claude` or `codex` process by working directory, then selects the tab (Terminal.app) or brings the owning app forward (iTerm, Ghostty, Warp, VS Code).
 - **Monthly budget:** set a dollar budget and see the projected month-end cost. It alerts once per month when you are on pace to exceed it.

@@ -16,6 +16,7 @@ final class UsageModel: ObservableObject {
     @Published var openRouterError: String?
 
     @Published var limits: LimitsBundle?
+    @Published var limitPeaks = LimitPeaks()
     @Published var budget: BudgetForecast?
     @Published var keychainNote: String?
 
@@ -63,6 +64,7 @@ final class UsageModel: ObservableObject {
                 self.keychainNote = note
                 if let bundle {
                     self.limits = bundle
+                    self.limitPeaks = LimitPeaks.record(bundle, in: .standard)
                     Notifier.check(bundle)
                     HookRunner.process(bundle)
                 }
@@ -159,6 +161,7 @@ final class UsageModel: ObservableObject {
         if CommandLine.arguments.contains("--demo") {
             (summaries, sessions, limits) = { let d = Demo.load(); return (d.0, d.1, d.2) }()
             budget = Demo.budget()
+            limitPeaks = Demo.limitPeaks()
             hasScanned = true
             lastRefresh = Date()
             writeSnapshotIfRequested()
