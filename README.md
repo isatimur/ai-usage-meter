@@ -8,6 +8,7 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 
 - **Tools:** Claude Code, Codex, OpenCode. OpenRouter key usage is optional.
 - **Views:** today, 7 days, month. Totals by tool, model and project. A session list with live sessions.
+- **History stays:** Claude Code deletes its logs after 30 days by default. What the app has already read stays in its own cache, so a deleted log does not remove its usage from your totals. The app cannot recover logs that Claude Code deleted before the app read them.
 - **Plan limits:** the 5-hour and weekly windows for Claude and Codex (opt-in; read the [warning on unofficial endpoints](#plan-limits-use-unofficial-endpoints) first).
 - **Forecast:** under each limit bar, "at this pace the limit runs out in 1 h 49 min, before the reset", shown only when you are on pace to run out. It is a straight-line estimate.
 - **Daily chart:** one bar per day for the 7-day and month views, with the most expensive day highlighted.
