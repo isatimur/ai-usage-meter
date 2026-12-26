@@ -3,6 +3,11 @@ import Foundation
 enum LimitAlerts {
     static let warnPercent = 75.0
     static let criticalPercent = 90.0
+    static let resetJitterMs: Int64 = 60_000
+
+    static func isSamePeriod(_ a: Int64, _ b: Int64) -> Bool {
+        abs(a - b) <= resetJitterMs
+    }
 
     static func levels(for window: LimitWindow, now: Date = Date()) -> [(level: String, text: String)] {
         var found: [(level: String, text: String)] = []
