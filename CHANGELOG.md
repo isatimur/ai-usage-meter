@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: a streak under the limits of each tool, for example "6 days in a row under your limit". It starts to count when you update, because the app did not store daily peaks before.
+
 ## [0.1.10] - 2026-12-26
 
 - Added: "Prompt cache saved you about $X" line in the popover and in `aium summary`, with the JSON fields `cache_saved_usd` and `cache_saved_incomplete`. It is cache-read tokens times the gap between the input rate and the cache-read rate, at base rates, so it is an estimate. A model with no price makes it "at least".

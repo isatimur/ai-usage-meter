@@ -10,6 +10,14 @@ enum Demo {
         return try! JSONDecoder().decode(BudgetForecast.self, from: Data(json.utf8))
     }
 
+    static func limitPeaks() -> LimitPeaks {
+        let window = LimitWindow(label: "Week", percent: 52, resetsAtMs: nil, pace: nil)
+        let claude = ToolLimits(plan: nil, windows: [window], error: nil, kind: nil, source: nil)
+        return (0..<6).reduce(LimitPeaks()) { peaks, daysAgo in
+            peaks.recording(LimitsBundle(claude: claude, codex: nil), now: Date().addingTimeInterval(-Double(daysAgo) * 86_400))
+        }
+    }
+
     static func load() -> ([UsageRange: Summary], [UsageRange: [SessionInfo]], LimitsBundle) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let min: Int64 = 60_000
