@@ -1,3 +1,4 @@
+use crate::pricing::PriceTable;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use rusqlite::Connection;
@@ -42,6 +43,10 @@ pub struct Summary {
     pub by_project: BTreeMap<String, Totals>,
     pub by_day: Vec<(String, Totals)>,
     pub cost_incomplete: bool,
+    #[serde(default)]
+    pub cache_saved_usd: f64,
+    #[serde(default)]
+    pub cache_saved_incomplete: bool,
 }
 
 #[derive(Default)]
@@ -243,7 +248,22 @@ pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) ->
         by_project: finish(by_project),
         by_day: finish(by_day).into_iter().collect(),
         cost_incomplete,
+        cache_saved_usd: 0.0,
+        cache_saved_incomplete: false,
     }
+}
+
+pub fn attach_cache_savings(summary: &mut Summary, prices: &PriceTable) {
+    let mut saved = 0.0;
+    let mut incomplete = false;
+    for (model, totals) in &summary.by_model {
+        match prices.cache_saving(model, totals.cache_read) {
+            Some(usd) => saved += usd,
+            None => incomplete = true,
+        }
+    }
+    summary.cache_saved_usd = saved;
+    summary.cache_saved_incomplete = incomplete;
 }
 
 fn finish(m: BTreeMap<String, Acc>) -> BTreeMap<String, Totals> {

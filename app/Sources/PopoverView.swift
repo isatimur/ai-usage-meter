@@ -102,6 +102,9 @@ struct PopoverView: View {
                 .font(.caption).foregroundStyle(.secondary)
             Text("Tokens: \(Format.tokens(s.total.input + s.total.cacheRead + s.total.cacheWrite)) in · \(Format.tokens(s.total.output)) out · sessions: \(s.total.sessions)")
                 .font(.callout).foregroundStyle(.secondary)
+            if let fact = CacheFact.line(saved: s.cacheSavedUsd, incomplete: s.cacheSavedIncomplete ?? false, period: model.selected.shortPhrase) {
+                Text(fact).font(.callout).foregroundStyle(.green)
+            }
             if s.costIncomplete {
                 Text("A “+” means some models have no price, so the real amount is higher.")
                     .font(.caption).foregroundStyle(.orange)

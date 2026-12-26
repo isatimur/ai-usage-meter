@@ -392,10 +392,11 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     for e in &stats.errors {
         eprintln!("aium: skipped: {e}");
     }
-    let summary = match args.now_ms {
+    let mut summary = match args.now_ms {
         Some(now) => cache.summary_at(args.range, now),
         None => cache.summary(args.range),
     };
+    aium_core::attach_cache_savings(&mut summary, &prices);
 
     if args.json {
         println!("{}", serde_json::to_string_pretty(&summary)?);
@@ -415,6 +416,14 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         }
     );
     println!("{}", line("TOTAL", &summary.total));
+    if summary.cache_saved_usd >= 0.01 {
+        let bound = if summary.cache_saved_incomplete {
+            "at least "
+        } else {
+            "about "
+        };
+        println!("Cache saved you {bound}${:.2}", summary.cache_saved_usd);
+    }
     section("By tool", &summary.by_tool, 10);
     section("By model", &summary.by_model, 10);
     section("By project", &summary.by_project, 10);

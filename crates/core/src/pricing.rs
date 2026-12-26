@@ -149,6 +149,16 @@ impl PriceTable {
             .or_else(|| model.rsplit('/').next().and_then(|m| self.models.get(m)))
     }
 
+    pub fn cache_saving(&self, model: &str, cache_read: u64) -> Option<f64> {
+        if cache_read == 0 {
+            return Some(0.0);
+        }
+        let prices = self.lookup(model)?;
+        let input = prices.rate(0, |r| r.input)?;
+        let cached = prices.rate(0, |r| r.cache_read)?;
+        Some(cache_read as f64 * (input - cached).max(0.0))
+    }
+
     pub fn price(&self, ev: &mut UsageEvent) {
         self.price_with(ev, true);
     }

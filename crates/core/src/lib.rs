@@ -14,7 +14,7 @@ mod report;
 mod status;
 mod statusline;
 
-pub use aggregate::{Range, SessionInfo, Summary, Totals};
+pub use aggregate::{Range, SessionInfo, Summary, Totals, attach_cache_savings};
 pub use budget::{BudgetForecast, BudgetStatus, forecast as forecast_budget};
 pub use cache::{Cache, RefreshStats};
 pub use event::{CostSource, Tool, UsageEvent};
