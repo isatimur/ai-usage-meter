@@ -73,6 +73,40 @@ fn second_refresh_reads_only_appended_bytes() {
 }
 
 #[test]
+fn history_survives_when_the_source_log_is_deleted() {
+    let home = new_home("deleted");
+    let file = put_claude(&home, "a.jsonl");
+    let mut cache = open(&home, "UTC");
+    cache.refresh(&home, &prices()).unwrap();
+    let before = cache.summary_at(Range::Month, ms(NOW));
+    assert_eq!(before.total.output, 45);
+
+    std::fs::remove_file(&file).unwrap();
+    let stats = cache.refresh(&home, &prices()).unwrap();
+    assert!(stats.errors.is_empty(), "{:?}", stats.errors);
+    drop(cache);
+
+    let mut reopened = open(&home, "UTC");
+    reopened.refresh(&home, &prices()).unwrap();
+    let after = reopened.summary_at(Range::Month, ms(NOW));
+    assert_eq!(after.total.output, before.total.output);
+    assert_eq!(after.total.cost_usd, before.total.cost_usd);
+    assert_eq!(after.total.sessions, before.total.sessions);
+
+    std::fs::copy(
+        fixture("claude", "a.jsonl"),
+        file.with_file_name("restored.jsonl"),
+    )
+    .unwrap();
+    let reread = reopened.refresh(&home, &prices()).unwrap();
+    assert!(reread.bytes_read > 0, "the restored log was not read");
+    let restored = reopened.summary_at(Range::Month, ms(NOW));
+    assert_eq!(restored.total.output, before.total.output);
+    assert_eq!(restored.total.cost_usd, before.total.cost_usd);
+    assert_eq!(restored.total.sessions, before.total.sessions);
+}
+
+#[test]
 fn duplicate_across_files_counted_once() {
     let home = new_home("dup");
     put_claude(&home, "a.jsonl");
