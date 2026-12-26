@@ -52,7 +52,6 @@ struct HookState: Codable, Equatable {
 }
 
 enum HookPlanner {
-    static let resetJitterMs: Int64 = 60_000
     static let sentLimit = 200
 
     static func plan(bundle: LimitsBundle, state: HookState, now: Date = Date()) -> (events: [HookEvent], state: HookState) {
@@ -74,13 +73,13 @@ enum HookPlanner {
                 let key = "\(tool)|\(w.label)"
                 let percent = Int(w.percent.rounded())
                 if let before = state.windows[key], let resets = w.resetsAtMs,
-                   resets > before.resetsAtMs + resetJitterMs, before.percent >= LimitAlerts.warnPercent {
+                   resets > before.resetsAtMs + LimitAlerts.resetJitterMs, before.percent >= LimitAlerts.warnPercent {
                     events.append(HookEvent(
                         name: HookEvent.quotaReset, tool: tool, window: w.label,
                         level: "reset", percent: percent, resetsAtMs: resets))
                 }
                 var period = w.resetsAtMs ?? 0
-                if let before = state.windows[key], abs(period - before.resetsAtMs) <= resetJitterMs {
+                if let before = state.windows[key], LimitAlerts.isSamePeriod(period, before.resetsAtMs) {
                     period = before.resetsAtMs
                 }
                 if w.resetsAtMs != nil {

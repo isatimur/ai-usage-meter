@@ -5,6 +5,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 ## [Unreleased]
 
 - Added: a streak under the limits of each tool, for example "6 days in a row under your limit". It starts to count when you update, because the app did not store daily peaks before.
+- Fixed: a limit notification could repeat when the provider moved the reset time by a few seconds. Reset times within 60 seconds now count as the same window, the same rule as for event hooks. A full list of sent alerts now forgets the oldest one first, not a random one, and limit alerts no longer make the monthly budget alert repeat.
 
 ## [0.1.10] - 2026-12-26
 
