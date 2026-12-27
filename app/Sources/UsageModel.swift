@@ -100,6 +100,37 @@ final class UsageModel: ObservableObject {
         }
     }
 
+    @Published var update: AppUpdate?
+    @Published var updateMessage: String?
+    var fetchLatestVersion: @Sendable () throws -> String = CoreBridge.latestVersion
+    private var lastUpdateAttempt: Date?
+    private var isCheckingUpdate = false
+
+    func checkForUpdate(force: Bool = false, now: Date = Date(), defaults: UserDefaults = .standard) async {
+        guard UpdateCheck.isEnabled(in: defaults) else {
+            update = nil
+            updateMessage = nil
+            return
+        }
+        update = UpdateCheck.known(in: defaults)
+        guard !isCheckingUpdate, !CommandLine.arguments.contains("--snapshot") else { return }
+        guard force || UpdateCheck.isDue(lastAttempt: lastUpdateAttempt, now: now, in: defaults) else { return }
+        isCheckingUpdate = true
+        lastUpdateAttempt = now
+        let fetch = fetchLatestVersion
+        let result = await Task.detached { Result { try fetch() } }.value
+        isCheckingUpdate = false
+        guard UpdateCheck.isEnabled(in: defaults) else { return }
+        switch result {
+        case .success(let version):
+            UpdateCheck.save(version: version, at: now, in: defaults)
+            update = UpdateCheck.known(in: defaults)
+            updateMessage = update.map { "Version \($0.version) is available." } ?? "You have the latest version."
+        case .failure(let error):
+            updateMessage = "Could not check: \(error.localizedDescription)"
+        }
+    }
+
     private var timer: Timer?
 
     func exportToObsidian() {
@@ -197,6 +228,7 @@ final class UsageModel: ObservableObject {
                     self.autoExportIfDue()
                     self.refreshLimitsIfDue()
                     self.refreshStatusIfDue()
+                    Task { await self.checkForUpdate() }
                 case .failure(let error):
                     self.lastError = error.localizedDescription
                 }
@@ -216,6 +248,9 @@ final class UsageModel: ObservableObject {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             limits = try? decoder.decode(LimitsBundle.self, from: data)
+        }
+        if let latest = ProcessInfo.processInfo.environment["AIUM_SNAPSHOT_LATEST_VERSION"] {
+            update = CoreBridge.update(current: UpdateCheck.currentVersion, latest: latest)
         }
         let host: NSHostingView<AnyView>
         if ProcessInfo.processInfo.environment["AIUM_SNAPSHOT_VIEW"] == "privacy" {

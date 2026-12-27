@@ -19,13 +19,14 @@ A macOS menu-bar app that shows what your AI coding tools cost and how much of y
 - **Obsidian:** one Markdown note per day, written to a folder you choose.
 - **Privacy check:** Settings and `aium privacy` show which telemetry, sharing and feedback switches are on for Claude Code, Codex, OpenCode and Gemini CLI, and how to turn each off.
 - **Provider status (opt-in):** a line in the popover when Claude or OpenAI report an incident, read from their public status pages.
+- **New versions (opt-in):** a line in the popover when a newer version is out. It links to the release page. For a Homebrew install, you can also copy the upgrade command. The app never installs anything itself.
 
 ## How it differs
 
 [CodexBar](https://github.com/steipete/CodexBar) covers far more providers, and has widgets and a Linux app. If you need Cursor, Copilot or other services, use it. This project makes a narrower promise:
 
 - **Local logs first.** Usage and cost come from the logs your tools already write. It does not read browser cookies, and does not need Full Disk Access. It reads your process list only when you click a session, to find that session's terminal.
-- **Network is opt-in and named.** Plan limits (your own login token) and provider status (public pages) each have their own switch, off by default. OpenRouter key usage runs only if you enter a key. The table below lists everything it reads.
+- **Network is opt-in and named.** Plan limits (your own login token), provider status (public pages) and the new version check (public GitHub API) each have their own switch, off by default. OpenRouter key usage runs only if you enter a key. The table below lists everything it reads.
 - **It checks the tools, too.** `aium privacy` shows which telemetry, error-report and feedback switches Claude Code, Codex, OpenCode and Gemini CLI have on, and can turn them off with a diff and a backup. [docs/what-tools-send.md](docs/what-tools-send.md) records what Claude Code and Codex sent in one run. It did not test whether the switches stop that traffic.
 - **A status line.** `aium summary --oneline` is built for a shell prompt or the Claude Code `statusLine`.
 - **A Rust core.** Rust library with a C ABI, tested on Linux too. A new tool is one `FileSource` parser.
@@ -158,6 +159,7 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | `claude-rate-limits.json` in the app data folder (local, mode 0600; holds only percent and reset times) | Official Claude limits from the status line, no Keychain or network |
 | OpenRouter API key (stored in your Keychain) | OpenRouter key usage (optional) |
 | `status.claude.com`, `status.openai.com` (public, no login) | Incident line (opt-in) |
+| `api.github.com`, latest release of this project (public, no login), once a day, or again after an hour if it fails | New version line (opt-in) |
 | Process list (`ps`, `lsof`), only when you click a session | Find the terminal that runs that session |
 
 The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once per limits poll (every 5 minutes). The app holds them in memory and never writes them to disk or logs them. The app also writes: the Obsidian note to the folder you choose, and its own cache.

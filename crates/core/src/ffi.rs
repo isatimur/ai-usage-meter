@@ -251,6 +251,33 @@ pub extern "C" fn aium_status() -> *mut c_char {
     })
 }
 
+fn latest_version_json(version: &str) -> String {
+    json!({ "version": version }).to_string()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aium_latest_version() -> *mut c_char {
+    run(|| {
+        crate::update::fetch_latest_with(crate::update::GITHUB_API)
+            .map(|version| latest_version_json(&version))
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn aium_update_for(
+    current: *const c_char,
+    latest: *const c_char,
+) -> *mut c_char {
+    let current = unsafe { arg(current, "current") };
+    let latest = unsafe { arg(latest, "latest") };
+    run(move || {
+        let update = crate::update::update_for(&current?, &latest?);
+        Ok(json!({ "update": update }).to_string())
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn aium_privacy() -> *mut c_char {
     run(|| {
@@ -303,9 +330,14 @@ pub unsafe extern "C" fn aium_free(s: *mut c_char) {
 
 #[cfg(test)]
 mod tests {
-    use super::limits_json;
+    use super::{latest_version_json, limits_json};
     use crate::Tool;
     use crate::limits::LimitsError;
+
+    #[test]
+    fn the_latest_version_has_the_shape_the_app_decodes() {
+        assert_eq!(latest_version_json("0.1.12"), r#"{"version":"0.1.12"}"#);
+    }
 
     #[test]
     fn only_a_401_is_an_expired_login() {

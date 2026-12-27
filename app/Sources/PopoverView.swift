@@ -51,6 +51,10 @@ struct PopoverView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
+            if let update = model.update {
+                UpdateLine(update: update, homebrewCommand: UpdateCheck.homebrewCommand())
+            }
+
             if let s = summary {
                 header(s)
                 budgetLine

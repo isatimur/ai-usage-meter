@@ -13,6 +13,7 @@ mod privacy_fix;
 mod report;
 mod status;
 mod statusline;
+mod update;
 
 pub use aggregate::{Range, SessionInfo, Summary, Totals, attach_cache_savings};
 pub use budget::{BudgetForecast, BudgetStatus, forecast as forecast_budget};
@@ -20,7 +21,7 @@ pub use cache::{Cache, RefreshStats};
 pub use event::{CostSource, Tool, UsageEvent};
 pub use ffi::{
     aium_claude_capture, aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage,
-    aium_refresh, aium_sessions, aium_summary,
+    aium_refresh, aium_sessions, aium_summary, aium_update_for,
 };
 pub use limits::{
     CLAUDE_BASE, CODEX_BASE, LimitWindow, LimitsError, ToolLimits, fetch_claude_with,
@@ -46,4 +47,8 @@ pub use status::{
 };
 pub use statusline::{
     Capture, CapturedWindow, capture_path, load as load_capture, save as save_capture,
+};
+pub use update::{
+    GITHUB_API, Update, UpdateError, fetch_latest_with as fetch_latest_version_with,
+    parse_latest as parse_latest_version, update_for,
 };

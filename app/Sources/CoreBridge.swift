@@ -132,6 +132,19 @@ struct StatusBundle: Decodable {
     let openai: ProviderStatus?
 }
 
+struct AppUpdate: Decodable, Equatable {
+    let version: String
+    let url: URL
+}
+
+struct UpdateResult: Decodable {
+    let update: AppUpdate?
+}
+
+struct LatestVersion: Decodable {
+    let version: String
+}
+
 struct PrivacyFinding: Decodable, Identifiable {
     let tool: String
     let setting: String
@@ -233,6 +246,17 @@ enum CoreBridge {
 
     static func status() throws -> StatusBundle {
         try decode(try call { aium_status() })
+    }
+
+    static func latestVersion() throws -> String {
+        let r: LatestVersion = try decode(try call { aium_latest_version() })
+        return r.version
+    }
+
+    static func update(current: String, latest: String) -> AppUpdate? {
+        guard let data = try? call({ aium_update_for(current, latest) }),
+              let r: UpdateResult = try? decode(data) else { return nil }
+        return r.update
     }
 
     static func privacy() throws -> [PrivacyFinding] {
