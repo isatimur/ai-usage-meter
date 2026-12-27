@@ -4,6 +4,8 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: a line in the popover when a newer version is out. It links to the release page. For a Homebrew install, you can also copy the upgrade command. It is off by default: turn it on in Settings, under Updates. Once a day the app asks the public GitHub API for the newest version number. If that fails, it tries again after an hour. It sends no login and no usage data, and it installs nothing.
+
 ## [0.1.11] - 2026-12-27
 
 - Added: a streak under the limits of each tool, for example "6 days in a row under your limit". It starts to count when you update, because the app did not store daily peaks before.

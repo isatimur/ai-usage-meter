@@ -33,6 +33,7 @@ struct SettingsView: View {
     @AppStorage("showLimits") private var showLimits = false
     @AppStorage("notifyLimits") private var notifyLimits = false
     @AppStorage("showStatus") private var showStatus = false
+    @AppStorage(UpdateCheck.enabledKey) private var checkUpdates = false
     @AppStorage("monthlyBudget") private var monthlyBudget = 0.0
     @AppStorage("obsidianFolder") private var obsidianFolder = ""
     @AppStorage("obsidianAuto") private var obsidianAuto = false
@@ -71,6 +72,16 @@ struct SettingsView: View {
                 Toggle("Show Claude and OpenAI incidents", isOn: $showStatus)
                     .onChange(of: showStatus) { _, _ in model.refreshStatusIfDue(force: true) }
                 Text("Every 5 minutes the app reads status.claude.com and status.openai.com. These are public pages: no login, no token, nothing about you is sent. A line shows in the popover only during an incident.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Updates") {
+                Toggle("Tell me about new versions", isOn: $checkUpdates)
+                    .onChange(of: checkUpdates) { _, _ in Task { await model.checkForUpdate(force: true) } }
+                if let m = model.updateMessage {
+                    Text(m).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("You have version \(UpdateCheck.currentVersion). Once a day the app asks api.github.com for the newest version number. If that fails, it tries again after an hour. It sends no login, no usage data and not the version you have. It never installs anything.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Budget") {

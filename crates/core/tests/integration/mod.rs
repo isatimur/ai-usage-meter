@@ -17,3 +17,4 @@ mod sessions;
 mod status;
 mod statusline;
 mod unknown_tool;
+mod update;

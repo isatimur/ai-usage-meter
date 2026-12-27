@@ -16,6 +16,10 @@ char *aium_budget(double spent, double budget);
 
 char *aium_status(void);
 
+char *aium_latest_version(void);
+
+char *aium_update_for(const char *current, const char *latest);
+
 char *aium_privacy(void);
 
 char *aium_privacy_disable(int apply);
