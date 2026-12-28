@@ -5,6 +5,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 ## [Unreleased]
 
 - Added: cost per account. If you use a second Claude Code or Codex login in its own folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), add that folder in Settings, under Accounts. The popover, `aium summary` and the JSON field `by_account` then show each account. With one account, the popover and the table look the same, and `by_account` is empty. Usage that the app already counted belongs to the default account. The app reads only the usage files in the folder (for Codex, also its `state_5.sqlite`): no login and no email. Plan limits are not split by account yet.
+- Fixed: the Settings window opened behind other windows. "Settings…" now always brings it to the front. While it is open, the app has a Dock icon and shows in ⌘-Tab, so you can find it. Both go away when you close it.
 - Fixed: the Homebrew command that the app copies did nothing when `brew update` failed, for example because of an old tap that no longer exists. The upgrade now runs anyway.
 
 ## [0.1.12] - 2026-12-27

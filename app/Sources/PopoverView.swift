@@ -17,6 +17,7 @@ private struct ContentHeightKey: PreferenceKey {
 
 struct PopoverView: View {
     @ObservedObject var model: UsageModel
+    @Environment(\.openSettings) private var openSettings
     @State private var contentHeight: CGFloat = 0
     @State private var showAllSessions = false
     @State private var focusStatus: String?
@@ -340,7 +341,7 @@ struct PopoverView: View {
                 Text(t, style: .time).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            SettingsLink { Text("Settings…") }
+            Button("Settings…") { SettingsWindow.shared.show { openSettings() } }
             Button("Quit") { NSApp.terminate(nil) }
         }
         .buttonStyle(.borderless)
