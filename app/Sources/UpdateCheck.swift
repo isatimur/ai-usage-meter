@@ -40,7 +40,7 @@ enum UpdateCheck {
         exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> String? {
         let casks = ["/opt/homebrew", "/usr/local"].map { "\($0)/Caskroom/ai-usage-meter" }
-        return casks.contains(where: exists) ? "brew update && brew upgrade --cask ai-usage-meter" : nil
+        return casks.contains(where: exists) ? "brew update; brew upgrade --cask ai-usage-meter" : nil
     }
 }
 

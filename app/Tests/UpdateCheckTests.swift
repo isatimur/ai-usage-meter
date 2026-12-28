@@ -71,8 +71,30 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertNil(UpdateCheck.homebrewCommand { _ in false })
         for prefix in ["/opt/homebrew", "/usr/local"] {
             let command = UpdateCheck.homebrewCommand { $0 == "\(prefix)/Caskroom/ai-usage-meter" }
-            XCTAssertEqual(command, "brew update && brew upgrade --cask ai-usage-meter")
+            XCTAssertEqual(command, "brew update; brew upgrade --cask ai-usage-meter")
         }
+    }
+
+    func testTheHomebrewCommandUpgradesEvenWhenBrewUpdateFails() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let brew = folder.appendingPathComponent("brew")
+        try "#!/bin/sh\necho \"$@\"\n[ \"$1\" != update ]\n".write(to: brew, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+
+        let shell = Process()
+        let output = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", try XCTUnwrap(UpdateCheck.homebrewCommand { _ in true })]
+        shell.environment = ["PATH": folder.path]
+        shell.standardOutput = output
+        try shell.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        shell.waitUntilExit()
+
+        XCTAssertEqual(printed, "update\nupgrade --cask ai-usage-meter\n")
+        XCTAssertEqual(shell.terminationStatus, 0)
     }
 
     @MainActor
