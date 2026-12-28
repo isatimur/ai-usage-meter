@@ -4,8 +4,10 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-28
+
 - Added: cost per account. If you use a second Claude Code or Codex login in its own folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), add that folder in Settings, under Accounts. The popover, `aium summary` and the JSON field `by_account` then show each account. With one account, the popover and the table look the same, and `by_account` is empty. Usage that the app already counted belongs to the default account. The app reads only the usage files in the folder (for Codex, also its `state_5.sqlite`): no login and no email. Plan limits are not split by account yet.
-- Fixed: the Codex cost could be far too high. Codex compresses older session files, and the app did not read compressed files in `sessions/`. For those sessions it used a rough count from `state_5.sqlite`, which priced every token as new input, although most of them came from the prompt cache. The app now reads these files, and also uncompressed files in `archived_sessions/`. After the update it reads all Codex files again once. This can take a few minutes, and your past Codex cost can change.
+- Fixed: the Codex cost could be far too high. Codex compresses older session files, and the app did not read compressed files in `sessions/`. For those sessions it used a rough count from `state_5.sqlite`, which priced every token as new input, although most of them came from the prompt cache. The app now reads these files, and also uncompressed files in `archived_sessions/`. After the update it reads all Codex files again once. With many sessions this can take a minute, and your past Codex cost can change.
 - Fixed: a forked Codex session could be counted under its parent, or count twice.
 - Fixed: when a Codex update changed the format in the middle of a session file, the app lost the older part.
 - Fixed: the rough count of a Codex session without a file did not grow.
