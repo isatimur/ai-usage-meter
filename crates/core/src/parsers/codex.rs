@@ -193,8 +193,12 @@ fn collect_rollouts(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 pub struct CodexSource;
 
 impl super::FileSource for CodexSource {
-    fn discover(&self, home: &Path) -> Vec<std::path::PathBuf> {
-        discover_codex_files(home)
+    fn tool(&self) -> crate::Tool {
+        crate::Tool::Codex
+    }
+
+    fn discover(&self, folder: &Path) -> Vec<std::path::PathBuf> {
+        discover_codex_files(folder)
     }
 
     fn parse(&self, path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
@@ -202,10 +206,10 @@ impl super::FileSource for CodexSource {
     }
 }
 
-pub fn discover_codex_files(home: &Path) -> Vec<std::path::PathBuf> {
+pub fn discover_codex_files(folder: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
-    collect_rollouts(&home.join(".codex/sessions"), &mut files);
-    if let Ok(entries) = std::fs::read_dir(home.join(".codex/archived_sessions")) {
+    collect_rollouts(&folder.join("sessions"), &mut files);
+    if let Ok(entries) = std::fs::read_dir(folder.join("archived_sessions")) {
         files.extend(
             entries
                 .flatten()

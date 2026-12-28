@@ -149,7 +149,7 @@ fn discovers_main_and_subagent_files_only() {
     std::fs::write(proj.join("s1/subagents/agent-1.jsonl"), "").unwrap();
     std::fs::write(proj.join("s1/tool-results/x.jsonl"), "").unwrap();
     std::fs::write(proj.join("notes.txt"), "").unwrap();
-    let files = discover_claude_files(&home);
+    let files = discover_claude_files(&home.join(".claude"));
     assert_eq!(files.len(), 2);
     std::fs::remove_dir_all(&home).ok();
 }

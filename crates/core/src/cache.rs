@@ -1,3 +1,4 @@
+use crate::accounts::{Account, UsableAccounts, accounts_to_read};
 use crate::aggregate::{Range, SessionInfo, Summary, list_sessions, summarize};
 use crate::parsers::{ParseOutput, file_sources};
 use crate::parsers::{codex_thread_fallback, read_opencode};
@@ -23,17 +24,37 @@ pub struct RefreshStats {
 pub struct Cache {
     conn: Connection,
     tz: TimeZone,
+    accounts: Vec<Account>,
+    account_list_is_complete: bool,
 }
 
+const NO_ACCOUNT: &str = "";
+
 const UPSERT: &str = "INSERT INTO events (tool, dedup_key, ts_ms, day, model, project, session, \
-    input, output, cache_read, cache_write_5m, cache_write_1h, reasoning, cost_usd, cost_source) \
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+    input, output, cache_read, cache_write_5m, cache_write_1h, reasoning, cost_usd, cost_source, account) \
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
     ON CONFLICT(tool, dedup_key) DO UPDATE SET ts_ms = excluded.ts_ms, day = excluded.day, \
     model = excluded.model, project = excluded.project, session = excluded.session, \
     input = excluded.input, output = excluded.output, cache_read = excluded.cache_read, \
     cache_write_5m = excluded.cache_write_5m, cache_write_1h = excluded.cache_write_1h, \
     reasoning = excluded.reasoning, cost_usd = excluded.cost_usd, cost_source = excluded.cost_source \
     WHERE excluded.output > events.output";
+
+fn has_account_column(conn: &Connection) -> bool {
+    conn.prepare("SELECT account FROM events").is_ok()
+}
+
+fn ensure_account_column(conn: &Connection) -> Result<()> {
+    if has_account_column(conn) {
+        return Ok(());
+    }
+    let added =
+        conn.execute_batch("ALTER TABLE events ADD COLUMN account TEXT NOT NULL DEFAULT ''");
+    match added {
+        Err(e) if !has_account_column(conn) => Err(e.into()),
+        _ => Ok(()),
+    }
+}
 
 impl Cache {
     pub fn open(path: &Path, tz: &str) -> Result<Cache> {
@@ -66,7 +87,25 @@ impl Cache {
                 conn.execute("INSERT INTO meta (key, value) VALUES ('tz', ?1)", [tz])?;
             }
         }
-        Ok(Cache { conn, tz: zone })
+        ensure_account_column(&conn)?;
+        Ok(Cache {
+            conn,
+            tz: zone,
+            accounts: Vec::new(),
+            account_list_is_complete: true,
+        })
+    }
+
+    pub fn set_accounts(&mut self, accounts: Vec<Account>) {
+        self.accounts = accounts;
+        self.account_list_is_complete = true;
+    }
+
+    pub fn use_accounts(&mut self, usable: UsableAccounts) {
+        self.account_list_is_complete = usable.file_problems.is_empty();
+        if let Some(accounts) = usable.accounts {
+            self.accounts = accounts;
+        }
     }
 
     pub fn open_pinned(path: &Path, default_tz: &str) -> Result<Cache> {
@@ -84,16 +123,24 @@ impl Cache {
     pub fn refresh(&mut self, home: &Path, prices: &PriceTable) -> Result<RefreshStats> {
         let mut stats = RefreshStats::default();
 
+        let accounts = accounts_to_read(home, &self.accounts, self.account_list_is_complete);
         for source in file_sources() {
-            for path in source.discover(home) {
-                let r = self.refresh_file(&path, prices, &mut stats, |p, off| source.parse(p, off));
-                if let Err(e) = r {
-                    stats.errors.push(format!("{}: {e}", path.display()));
+            for account in accounts.iter().filter(|a| a.tool() == source.tool()) {
+                for path in source.discover(account.folder()) {
+                    let r =
+                        self.refresh_file(&path, &account.id(), prices, &mut stats, |p, off| {
+                            source.parse(p, off)
+                        });
+                    if let Err(e) = r {
+                        stats.errors.push(format!("{}: {e}", path.display()));
+                    }
                 }
             }
         }
-        if let Err(e) = self.refresh_codex_fallback(home, prices, &mut stats) {
-            stats.errors.push(format!("codex thread fallback: {e}"));
+        for account in accounts.iter().filter(|a| a.tool() == Tool::Codex) {
+            if let Err(e) = self.refresh_codex_fallback(account, prices, &mut stats) {
+                stats.errors.push(format!("codex thread fallback: {e}"));
+            }
         }
         if let Err(e) = self.refresh_opencode(home, prices, &mut stats) {
             stats.errors.push(format!("opencode: {e}"));
@@ -109,7 +156,7 @@ impl Cache {
     }
 
     pub fn summary_at(&self, range: Range, now_ms: i64) -> Summary {
-        summarize(&self.conn, &self.tz, range, now_ms)
+        summarize(&self.conn, &self.tz, &self.accounts, range, now_ms)
     }
 
     pub fn sessions(&self, range: Range, limit: usize) -> Vec<SessionInfo> {
@@ -144,6 +191,7 @@ impl Cache {
     fn refresh_file(
         &mut self,
         path: &Path,
+        account: &str,
         prices: &PriceTable,
         stats: &mut RefreshStats,
         parse: impl Fn(&Path, u64) -> std::io::Result<ParseOutput>,
@@ -168,7 +216,7 @@ impl Cache {
         for ev in &mut out.events {
             prices.price(ev);
         }
-        stats.events_added += self.upsert(&out.events)?;
+        stats.events_added += self.upsert(&out.events, account)?;
         stats.bytes_read += out.next_offset.saturating_sub(offset);
         self.conn.execute(
             "INSERT INTO files (path, offset, size) VALUES (?1, ?2, ?3) \
@@ -180,7 +228,7 @@ impl Cache {
 
     fn refresh_codex_fallback(
         &mut self,
-        home: &Path,
+        account: &Account,
         prices: &PriceTable,
         stats: &mut RefreshStats,
     ) -> Result<()> {
@@ -189,7 +237,7 @@ impl Cache {
              (SELECT DISTINCT session FROM events WHERE tool = 'Codex' AND dedup_key NOT LIKE 'thread:%')",
             [],
         )?;
-        let db = home.join(".codex/state_5.sqlite");
+        let db = account.folder().join("state_5.sqlite");
         if !db.exists() {
             return Ok(());
         }
@@ -204,7 +252,7 @@ impl Cache {
             for ev in &mut events {
                 prices.price_flat(ev);
             }
-            stats.events_added += self.upsert(&events)?;
+            stats.events_added += self.upsert(&events, &account.id())?;
         }
         Ok(())
     }
@@ -233,7 +281,7 @@ impl Cache {
         for ev in &mut events {
             prices.price(ev);
         }
-        stats.events_added += self.upsert(&events)?;
+        stats.events_added += self.upsert(&events, NO_ACCOUNT)?;
         if let Some(max) = events.iter().map(|e| e.ts_ms).max() {
             self.conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('opencode_since_ms', ?1) \
@@ -316,7 +364,7 @@ impl Cache {
         Ok(())
     }
 
-    fn upsert(&mut self, events: &[UsageEvent]) -> Result<usize> {
+    fn upsert(&mut self, events: &[UsageEvent], account: &str) -> Result<usize> {
         let tx = self.conn.transaction()?;
         let mut changed = 0;
         {
@@ -342,6 +390,7 @@ impl Cache {
                     e.reasoning as i64,
                     e.cost_usd,
                     e.cost_source.as_str(),
+                    account,
                 ])?;
             }
         }

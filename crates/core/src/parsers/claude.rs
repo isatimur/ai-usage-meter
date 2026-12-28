@@ -91,8 +91,12 @@ pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<Parse
 pub struct ClaudeSource;
 
 impl super::FileSource for ClaudeSource {
-    fn discover(&self, home: &Path) -> Vec<PathBuf> {
-        discover_claude_files(home)
+    fn tool(&self) -> crate::Tool {
+        crate::Tool::Claude
+    }
+
+    fn discover(&self, folder: &Path) -> Vec<PathBuf> {
+        discover_claude_files(folder)
     }
 
     fn parse(&self, path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
@@ -123,9 +127,9 @@ pub fn dedupe(events: Vec<UsageEvent>) -> Vec<UsageEvent> {
     out
 }
 
-pub fn discover_claude_files(home: &Path) -> Vec<PathBuf> {
+pub fn discover_claude_files(folder: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    let Ok(projects) = std::fs::read_dir(home.join(".claude/projects")) else {
+    let Ok(projects) = std::fs::read_dir(folder.join("projects")) else {
         return files;
     };
     for project in projects.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {

@@ -195,7 +195,11 @@ fn locations(
     home_override: &Option<PathBuf>,
 ) -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
     Ok(match home_override {
-        Some(h) => (h.clone(), h.join(".ai-usage-meter")),
+        Some(h) => {
+            let home = std::path::absolute(h)?;
+            let data_dir = home.join(".ai-usage-meter");
+            (home, data_dir)
+        }
         None => {
             let real_home = PathBuf::from(std::env::var("HOME")?);
             let data_dir = real_home.join("Library/Application Support/ai-usage-meter");
@@ -388,8 +392,11 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         Some(tz) => Cache::open(&cache_path, tz)?,
         None => Cache::open_pinned(&cache_path, &system_tz)?,
     };
+    let usable = aium_core::load_usable_accounts(&data_dir, &home);
+    let account_problems = usable.problems(&home);
+    cache.use_accounts(usable);
     let stats = cache.refresh(&home, &prices)?;
-    for e in &stats.errors {
+    for e in account_problems.iter().chain(&stats.errors) {
         eprintln!("aium: skipped: {e}");
     }
     let mut summary = match args.now_ms {
@@ -425,6 +432,9 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         println!("Cache saved you {bound}${:.2}", summary.cache_saved_usd);
     }
     section("By tool", &summary.by_tool, 10);
+    if !summary.by_account.is_empty() {
+        section("By account", &summary.by_account, 10);
+    }
     section("By model", &summary.by_model, 10);
     section("By project", &summary.by_project, 10);
     Ok(ExitCode::SUCCESS)

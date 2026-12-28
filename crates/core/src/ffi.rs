@@ -1,3 +1,7 @@
+use crate::Tool;
+use crate::accounts::{
+    Account, add as add_account, load_usable, remove as remove_account, with_default_accounts,
+};
 use crate::aggregate::{Range, attach_cache_savings};
 use crate::cache::Cache;
 use crate::openrouter::{DEFAULT_BASE, fetch_key_usage};
@@ -5,9 +9,10 @@ use crate::pricing::PriceTable;
 use serde_json::json;
 use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+static ACCOUNTS_FILE: Mutex<()> = Mutex::new(());
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 static PRICES: Mutex<Option<PriceTable>> = Mutex::new(None);
 
@@ -65,18 +70,90 @@ pub unsafe extern "C" fn aium_refresh(home: *const c_char) -> *mut c_char {
                 Cache::open_pinned(&data_dir.join("cache.db"), &tz).map_err(|e| e.to_string())?,
             );
         }
-        let stats = guard
-            .as_mut()
-            .expect("cache was just opened")
-            .refresh(&home, &prices)
-            .map_err(|e| e.to_string())?;
+        let cache = guard.as_mut().expect("cache was just opened");
+        let usable = load_usable(&data_dir, &home);
+        let account_problems = usable.problems(&home);
+        cache.use_accounts(usable);
+        let stats = cache.refresh(&home, &prices).map_err(|e| e.to_string())?;
         Ok(json!({
+            "account_problems": account_problems,
             "ok": true,
             "bytes_read": stats.bytes_read,
             "events_added": stats.events_added,
             "errors": stats.errors,
         })
         .to_string())
+    })
+}
+
+fn account_tool(name: &str) -> Result<Tool, String> {
+    Tool::parse(name).ok_or_else(|| format!("unknown tool '{name}'"))
+}
+
+fn accounts_json(data_dir: &Path, home: &Path) -> Result<String, String> {
+    let usable = load_usable(data_dir, home);
+    let listed = usable.accounts.unwrap_or_default();
+    let rows: Vec<_> = with_default_accounts(home, &listed)
+        .iter()
+        .map(|a| {
+            json!({
+                "tool": a.tool().as_str(),
+                "name": a.name(),
+                "folder": a.folder(),
+                "is_default": a.is_default(),
+                "found": a.has_logs(),
+                "problem": a.problem(),
+            })
+        })
+        .collect();
+    Ok(json!({ "accounts": rows, "file_problems": usable.file_problems }).to_string())
+}
+
+fn with_accounts_file(
+    home: Result<String, String>,
+    change: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> *mut c_char {
+    run(move || {
+        let home = PathBuf::from(home?);
+        let data_dir = home.join("Library/Application Support/ai-usage-meter");
+        let _guard = ACCOUNTS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+        change(&data_dir, &home)?;
+        accounts_json(&data_dir, &home)
+    })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn aium_accounts(home: *const c_char) -> *mut c_char {
+    with_accounts_file(unsafe { arg(home, "home") }, |_, _| Ok(()))
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn aium_add_account(
+    home: *const c_char,
+    tool: *const c_char,
+    name: *const c_char,
+    folder: *const c_char,
+) -> *mut c_char {
+    let (tool, name, folder) =
+        unsafe { (arg(tool, "tool"), arg(name, "name"), arg(folder, "folder")) };
+    with_accounts_file(unsafe { arg(home, "home") }, move |data_dir, home| {
+        let account = Account::new(home, account_tool(&tool?)?, &name?, &folder?)?;
+        add_account(data_dir, home, account)
+    })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn aium_remove_account(
+    home: *const c_char,
+    tool: *const c_char,
+    folder: *const c_char,
+) -> *mut c_char {
+    let (tool, folder) = unsafe { (arg(tool, "tool"), arg(folder, "folder")) };
+    with_accounts_file(unsafe { arg(home, "home") }, move |data_dir, home| {
+        remove_account(data_dir, home, account_tool(&tool?)?, Path::new(&folder?))
     })
 }
 

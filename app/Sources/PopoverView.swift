@@ -65,6 +65,9 @@ struct PopoverView: View {
                 }
                 dailyChart(s)
                 breakdown("By tool", s.byTool)
+                if let accounts = s.byAccount, !accounts.isEmpty {
+                    breakdown("By account", accounts, limit: 6)
+                }
                 breakdown("By model", s.byModel)
                 breakdown("By project", s.byProject, nameTransform: lastPathComponent)
                 sessionsSection
@@ -79,6 +82,10 @@ struct PopoverView: View {
             if let key = model.openRouter { openRouterRow(key) }
             if let e = model.openRouterError {
                 Text("OpenRouter error:\(e)").font(.caption).foregroundStyle(.red)
+            }
+            ForEach(model.accountProblems, id: \.self) { problem in
+                Text(problem).font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let e = model.lastError {
                 Text(e).font(.caption).foregroundStyle(.red)
@@ -116,9 +123,9 @@ struct PopoverView: View {
         }
     }
 
-    private func breakdown(_ title: String, _ rows: [String: Totals],
+    private func breakdown(_ title: String, _ rows: [String: Totals], limit: Int = 3,
                            nameTransform: @escaping (String) -> String = { $0 }) -> some View {
-        let top = rows.sorted { $0.value.costUsd > $1.value.costUsd }.prefix(3)
+        let top = rows.sorted { $0.value.costUsd > $1.value.costUsd }.prefix(limit)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)

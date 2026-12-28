@@ -22,7 +22,7 @@ All tests must pass before you open a pull request.
 For a tool that keeps usage in files that grow (for example JSONL logs):
 
 1. Add a variant to `Tool` in `crates/core/src/event.rs`.
-2. Create `crates/core/src/parsers/<tool>.rs`. Implement the `FileSource` trait from `parsers/mod.rs`: `tool`, `discover(home)` and `parse(path, from_offset)`. Follow `claude.rs`.
+2. Create `crates/core/src/parsers/<tool>.rs`. Implement the `FileSource` trait from `parsers/mod.rs`: `tool`, `discover(folder)` and `parse(path, from_offset)`. `folder` is the folder of one account, for example `~/.claude`. Follow `claude.rs`. In `accounts.rs`, add the default folder to `default_folder` and the names of the logs to `log_locations`. Without a default folder, the cache never reads the tool.
 3. List your source in `file_sources()` in `parsers/mod.rs`. The cache does the rest: offsets, dedup, pricing, aggregation.
 4. Add synthetic fixtures and tests in `crates/core/tests`. Never use real logs.
 5. Add price entries if the models are missing.

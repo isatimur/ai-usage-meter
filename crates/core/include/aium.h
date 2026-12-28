@@ -7,6 +7,12 @@ extern "C" {
 
 char *aium_refresh(const char *home);
 
+char *aium_accounts(const char *home);
+
+char *aium_add_account(const char *home, const char *tool, const char *name, const char *folder);
+
+char *aium_remove_account(const char *home, const char *tool, const char *folder);
+
 char *aium_summary(const char *range);
 
 char *aium_sessions(const char *range, unsigned int limit);

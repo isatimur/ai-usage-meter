@@ -1,6 +1,7 @@
 use aium_core::{
-    Capture, aium_claude_capture, aium_daily_note, aium_free, aium_limits,
-    aium_openrouter_key_usage, aium_refresh, aium_sessions, aium_summary, save_capture,
+    Capture, aium_accounts, aium_add_account, aium_claude_capture, aium_daily_note, aium_free,
+    aium_limits, aium_openrouter_key_usage, aium_refresh, aium_remove_account, aium_sessions,
+    aium_summary, save_capture,
 };
 use serde_json::Value;
 use std::ffi::{CStr, CString, c_char};
@@ -56,6 +57,86 @@ fn refresh_then_summary_roundtrip() {
                 .contains("# AI tool usage"),
             "{note}"
         );
+
+        let home_c = c(home.to_str().unwrap());
+        let work = home.join(".claude-work");
+        let put_work = |id: &str| {
+            let dir = work.join("projects/-w-p");
+            std::fs::create_dir_all(&dir).unwrap();
+            let body = line.replace("\"m1\"", &format!("\"{id}\"")) + "\n";
+            std::fs::write(dir.join(format!("{id}.jsonl")), body).unwrap();
+        };
+        put_work("m2");
+        take(aium_add_account(
+            home_c.as_ptr(),
+            c("Claude").as_ptr(),
+            c("Work").as_ptr(),
+            c(work.to_str().unwrap()).as_ptr(),
+        ));
+        let r = take(aium_refresh(home_c.as_ptr()));
+        assert_eq!(r["account_problems"], serde_json::json!([]), "{r}");
+        let s = take(aium_summary(c("today").as_ptr()));
+        assert_eq!(s["by_account"]["Claude · Work"]["output"], 22, "{s}");
+        assert_eq!(s["by_account"]["Claude · Default"]["output"], 22, "{s}");
+
+        let file = home.join("Library/Application Support/ai-usage-meter/accounts.json");
+        std::fs::write(file, "{ not json").unwrap();
+        put_work("m3");
+        let r = take(aium_refresh(home_c.as_ptr()));
+        let problem = r["account_problems"][0].as_str().unwrap();
+        assert!(problem.contains("accounts.json"), "{r}");
+        let s = take(aium_summary(c("today").as_ptr()));
+        assert_eq!(s["by_account"]["Claude · Work"]["output"], 44, "{s}");
+        let r = take(aium_accounts(home_c.as_ptr()));
+        assert_eq!(r["accounts"].as_array().unwrap().len(), 2, "{r}");
+        assert_eq!(r["file_problems"].as_array().unwrap().len(), 1, "{r}");
+    }
+    std::fs::remove_dir_all(&home).ok();
+}
+
+#[test]
+fn accounts_can_be_added_listed_and_removed() {
+    let home = std::env::temp_dir().join(format!("aium-ffi-acc-{}", std::process::id()));
+    std::fs::remove_dir_all(&home).ok();
+    let work = home.join(".claude-work");
+    std::fs::create_dir_all(work.join("projects")).unwrap();
+    let home = home.canonicalize().unwrap();
+    let work = work.canonicalize().unwrap();
+    let home_c = c(home.to_str().unwrap());
+    let work_c = c(work.to_str().unwrap());
+    let claude = c("Claude");
+    unsafe {
+        let r = take(aium_accounts(home_c.as_ptr()));
+        assert_eq!(r["accounts"].as_array().unwrap().len(), 2, "{r}");
+        assert_eq!(r["accounts"][0]["is_default"], true);
+        assert_eq!(r["accounts"][0]["found"], false);
+
+        let r = take(aium_add_account(
+            home_c.as_ptr(),
+            claude.as_ptr(),
+            c("Work").as_ptr(),
+            work_c.as_ptr(),
+        ));
+        assert_eq!(r["accounts"][1]["name"], "Work", "{r}");
+        assert_eq!(r["accounts"][1]["folder"], work.to_str().unwrap());
+        assert_eq!(r["accounts"][1]["found"], true);
+
+        let r = take(aium_add_account(
+            home_c.as_ptr(),
+            c("Gemini").as_ptr(),
+            c("Work").as_ptr(),
+            work_c.as_ptr(),
+        ));
+        assert!(r["error"].as_str().unwrap().contains("Gemini"), "{r}");
+
+        let r = take(aium_remove_account(
+            home_c.as_ptr(),
+            claude.as_ptr(),
+            work_c.as_ptr(),
+        ));
+        assert_eq!(r["accounts"].as_array().unwrap().len(), 2, "{r}");
+        let r = take(aium_accounts(ptr::null()));
+        assert!(r["error"].as_str().is_some(), "{r}");
     }
     std::fs::remove_dir_all(&home).ok();
 }
@@ -156,6 +237,9 @@ fn header_declares_every_exported_function() {
     .unwrap();
     for name in [
         "aium_refresh",
+        "aium_accounts",
+        "aium_add_account",
+        "aium_remove_account",
         "aium_summary",
         "aium_sessions",
         "aium_daily_note",

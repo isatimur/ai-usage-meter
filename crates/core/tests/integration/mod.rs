@@ -1,3 +1,4 @@
+mod accounts;
 mod aggregate;
 mod budget;
 mod claude;

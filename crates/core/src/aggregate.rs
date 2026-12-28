@@ -1,3 +1,4 @@
+use crate::accounts::{Account, label};
 use crate::pricing::PriceTable;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
@@ -47,6 +48,8 @@ pub struct Summary {
     pub cache_saved_usd: f64,
     #[serde(default)]
     pub cache_saved_incomplete: bool,
+    #[serde(default)]
+    pub by_account: BTreeMap<String, Totals>,
 }
 
 #[derive(Default)]
@@ -197,29 +200,70 @@ pub fn list_sessions(
     out
 }
 
-pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) -> Summary {
+fn label_accounts(
+    by_id: BTreeMap<(String, String), Acc>,
+    accounts: &[Account],
+) -> BTreeMap<String, Totals> {
+    let mut split: HashSet<String> = accounts
+        .iter()
+        .filter(|a| !a.is_default())
+        .map(|a| a.tool().as_str().to_string())
+        .collect();
+    split.extend(
+        by_id
+            .keys()
+            .filter(|(_, id)| !id.is_empty())
+            .map(|(tool, _)| tool.clone()),
+    );
+    if split.is_empty() {
+        return BTreeMap::new();
+    }
+    by_id
+        .into_iter()
+        .map(|((tool, id), acc)| {
+            let name = if split.contains(&tool) {
+                label(accounts, &tool, &id)
+            } else {
+                tool
+            };
+            (name, acc.finish())
+        })
+        .collect()
+}
+
+pub fn summarize(
+    conn: &Connection,
+    tz: &TimeZone,
+    accounts: &[Account],
+    range: Range,
+    now_ms: i64,
+) -> Summary {
     let (first, today) = range_days(tz, range, now_ms);
 
     let mut stmt = conn
         .prepare(
             "SELECT tool, model, project, session, day, input, output, cache_read, \
-             cache_write_5m + cache_write_1h, cost_usd FROM events WHERE day >= ?1 AND day <= ?2",
+             cache_write_5m + cache_write_1h, cost_usd, account FROM events \
+             WHERE day >= ?1 AND day <= ?2",
         )
         .expect("summary query is valid");
     let rows = stmt
         .query_map([first.to_string(), today.to_string()], |r| {
-            Ok(Row {
-                tool: r.get(0)?,
-                model: r.get(1)?,
-                project: r.get(2)?,
-                session: r.get(3)?,
-                day: r.get(4)?,
-                input: r.get::<_, i64>(5)? as u64,
-                output: r.get::<_, i64>(6)? as u64,
-                cache_read: r.get::<_, i64>(7)? as u64,
-                cache_write: r.get::<_, i64>(8)? as u64,
-                cost: r.get(9)?,
-            })
+            Ok((
+                Row {
+                    tool: r.get(0)?,
+                    model: r.get(1)?,
+                    project: r.get(2)?,
+                    session: r.get(3)?,
+                    day: r.get(4)?,
+                    input: r.get::<_, i64>(5)? as u64,
+                    output: r.get::<_, i64>(6)? as u64,
+                    cache_read: r.get::<_, i64>(7)? as u64,
+                    cache_write: r.get::<_, i64>(8)? as u64,
+                    cost: r.get(9)?,
+                },
+                r.get::<_, String>(10)?,
+            ))
         })
         .expect("summary rows");
 
@@ -228,9 +272,10 @@ pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) ->
     let mut by_model: BTreeMap<String, Acc> = BTreeMap::new();
     let mut by_project: BTreeMap<String, Acc> = BTreeMap::new();
     let mut by_day: BTreeMap<String, Acc> = BTreeMap::new();
+    let mut by_account: BTreeMap<(String, String), Acc> = BTreeMap::new();
     let mut cost_incomplete = false;
 
-    for row in rows.flatten() {
+    for (row, account) in rows.flatten() {
         if row.cost.is_none() && row.input + row.output + row.cache_read + row.cache_write > 0 {
             cost_incomplete = true;
         }
@@ -239,6 +284,8 @@ pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) ->
         add(by_model.entry(row.model.clone()).or_default(), &row);
         add(by_project.entry(row.project.clone()).or_default(), &row);
         add(by_day.entry(row.day.clone()).or_default(), &row);
+        let account_key = (row.tool.clone(), account);
+        add(by_account.entry(account_key).or_default(), &row);
     }
 
     Summary {
@@ -250,6 +297,7 @@ pub fn summarize(conn: &Connection, tz: &TimeZone, range: Range, now_ms: i64) ->
         cost_incomplete,
         cache_saved_usd: 0.0,
         cache_saved_incomplete: false,
+        by_account: label_accounts(by_account, accounts),
     }
 }
 
