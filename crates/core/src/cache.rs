@@ -1,6 +1,6 @@
 use crate::accounts::{Account, UsableAccounts, accounts_to_read};
 use crate::aggregate::{Range, SessionInfo, Summary, list_sessions, summarize};
-use crate::parsers::{ParseOutput, file_sources};
+use crate::parsers::{Fork, ParseOutput, file_sources};
 use crate::parsers::{codex_thread_fallback, read_opencode};
 use crate::pricing::PriceTable;
 use crate::{CostSource, Tool, UsageEvent};
@@ -26,6 +26,7 @@ pub struct Cache {
     tz: TimeZone,
     accounts: Vec<Account>,
     account_list_is_complete: bool,
+    codex_keys_read_again: Option<HashSet<String>>,
 }
 
 const NO_ACCOUNT: &str = "";
@@ -38,7 +39,14 @@ const UPSERT: &str = "INSERT INTO events (tool, dedup_key, ts_ms, day, model, pr
     input = excluded.input, output = excluded.output, cache_read = excluded.cache_read, \
     cache_write_5m = excluded.cache_write_5m, cache_write_1h = excluded.cache_write_1h, \
     reasoning = excluded.reasoning, cost_usd = excluded.cost_usd, cost_source = excluded.cost_source \
-    WHERE excluded.output > events.output";
+    WHERE excluded.output > events.output \
+    OR (?17 AND excluded.tool = 'Codex' AND excluded.session <> events.session) \
+    OR (excluded.dedup_key LIKE 'thread:%' AND excluded.input > events.input)";
+
+const CODEX_READER_VERSION: &str = "2";
+
+const CODEX_SESSIONS_WITH_A_FILE: &str = "SELECT session FROM events \
+    WHERE tool = 'Codex' AND dedup_key NOT LIKE 'thread:%' UNION SELECT session FROM codex_forks";
 
 fn has_account_column(conn: &Connection) -> bool {
     conn.prepare("SELECT account FROM events").is_ok()
@@ -73,6 +81,7 @@ impl Cache {
                 PRIMARY KEY (tool, dedup_key));
              CREATE INDEX IF NOT EXISTS events_day ON events (day);
              CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, offset INTEGER NOT NULL, size INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS codex_forks (session TEXT PRIMARY KEY, parent TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
         let stored: Option<String> = conn
@@ -93,6 +102,7 @@ impl Cache {
             tz: zone,
             accounts: Vec::new(),
             account_list_is_complete: true,
+            codex_keys_read_again: None,
         })
     }
 
@@ -122,6 +132,10 @@ impl Cache {
 
     pub fn refresh(&mut self, home: &Path, prices: &PriceTable) -> Result<RefreshStats> {
         let mut stats = RefreshStats::default();
+        if self.codex_reader_changed()? {
+            self.forget_codex_files()?;
+            self.codex_keys_read_again = Some(HashSet::new());
+        }
 
         let accounts = accounts_to_read(home, &self.accounts, self.account_list_is_complete);
         for source in file_sources() {
@@ -137,6 +151,9 @@ impl Cache {
                 }
             }
         }
+        if self.codex_keys_read_again.take().is_some() {
+            self.store_codex_reader_version()?;
+        }
         for account in accounts.iter().filter(|a| a.tool() == Tool::Codex) {
             if let Err(e) = self.refresh_codex_fallback(account, prices, &mut stats) {
                 stats.errors.push(format!("codex thread fallback: {e}"));
@@ -149,6 +166,78 @@ impl Cache {
             stats.errors.push(format!("reprice: {e}"));
         }
         Ok(stats)
+    }
+
+    fn codex_reader_changed(&self) -> Result<bool> {
+        let last: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'codex_reader'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(last.as_deref() != Some(CODEX_READER_VERSION))
+    }
+
+    fn forget_codex_files(&self) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM files WHERE path LIKE '%/rollout-%.jsonl' OR path LIKE '%/rollout-%.jsonl.zst'",
+            [],
+        )?;
+        Ok(())
+    }
+
+    fn store_codex_reader_version(&self) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO meta (key, value) VALUES ('codex_reader', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [CODEX_READER_VERSION],
+        )?;
+        Ok(())
+    }
+
+    fn drop_history_copied_from_ancestors(
+        &self,
+        fork: &Fork,
+        events: &mut Vec<UsageEvent>,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO codex_forks (session, parent) VALUES (?1, ?2)",
+            [&fork.session, &fork.parent],
+        )?;
+        let own_prefix = format!("{}:", fork.session);
+        let mut is_copied = self.conn.prepare(
+            "WITH RECURSIVE ancestors (id) AS ( \
+                SELECT parent FROM codex_forks WHERE session = ?1 \
+                UNION SELECT f.parent FROM codex_forks f JOIN ancestors a ON f.session = a.id) \
+             SELECT 1 FROM ancestors a JOIN events e \
+                ON e.tool = 'Codex' AND e.dedup_key = a.id || ':' || ?2 \
+             WHERE a.id <> ?1 AND e.input = ?3 AND e.output = ?4 AND e.cache_read = ?5",
+        )?;
+        let mut own = Vec::with_capacity(events.len());
+        for ev in events.drain(..) {
+            let copied = match ev.dedup_key.strip_prefix(&own_prefix) {
+                Some(total) => is_copied.exists(params![
+                    fork.session,
+                    total,
+                    ev.input as i64,
+                    ev.output as i64,
+                    ev.cache_read as i64
+                ])?,
+                None => false,
+            };
+            if copied {
+                self.conn.execute(
+                    "DELETE FROM events WHERE tool = 'Codex' AND dedup_key = ?1",
+                    [&ev.dedup_key],
+                )?;
+            } else {
+                own.push(ev);
+            }
+        }
+        *events = own;
+        Ok(())
     }
 
     pub fn summary(&self, range: Range) -> Summary {
@@ -213,6 +302,9 @@ impl Cache {
         };
 
         let mut out = parse(path, offset)?;
+        if let Some(fork) = &out.fork {
+            self.drop_history_copied_from_ancestors(fork, &mut out.events)?;
+        }
         for ev in &mut out.events {
             prices.price(ev);
         }
@@ -233,8 +325,10 @@ impl Cache {
         stats: &mut RefreshStats,
     ) -> Result<()> {
         self.conn.execute(
-            "DELETE FROM events WHERE tool = 'Codex' AND dedup_key LIKE 'thread:%' AND session IN \
-             (SELECT DISTINCT session FROM events WHERE tool = 'Codex' AND dedup_key NOT LIKE 'thread:%')",
+            &format!(
+                "DELETE FROM events WHERE tool = 'Codex' AND dedup_key LIKE 'thread:%' \
+                 AND session IN ({CODEX_SESSIONS_WITH_A_FILE})"
+            ),
             [],
         )?;
         let db = account.folder().join("state_5.sqlite");
@@ -242,9 +336,7 @@ impl Cache {
             return Ok(());
         }
         let known: HashSet<String> = {
-            let mut stmt = self.conn.prepare(
-                "SELECT DISTINCT session FROM events WHERE tool = 'Codex' AND dedup_key NOT LIKE 'thread:%'",
-            )?;
+            let mut stmt = self.conn.prepare(CODEX_SESSIONS_WITH_A_FILE)?;
             let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
             rows.flatten().collect()
         };
@@ -374,6 +466,11 @@ impl Cache {
                     .to_zoned_datetime(self.tz.clone())
                     .date()
                     .to_string();
+                let corrects_session = e.tool == Tool::Codex
+                    && self
+                        .codex_keys_read_again
+                        .as_mut()
+                        .is_some_and(|keys| keys.insert(e.dedup_key.clone()));
                 changed += stmt.execute(params![
                     e.tool.as_str(),
                     e.dedup_key,
@@ -391,6 +488,7 @@ impl Cache {
                     e.cost_usd,
                     e.cost_source.as_str(),
                     account,
+                    corrects_session,
                 ])?;
             }
         }
