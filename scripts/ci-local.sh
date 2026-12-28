@@ -18,8 +18,9 @@ report() {
 }
 
 [ -n "$BRANCH" ] || stop "Name a branch: scripts/ci-local.sh BRANCH"
-SHA="$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha 2>/dev/null)" ||
-  stop "$REPO has no branch '$BRANCH'. Push it first. Code from a fork runs only on GitHub."
+BRANCH_IN_URL="$(jq -rn --arg name "$BRANCH" '$name | @uri')"
+SHA="$(gh api "repos/$REPO/branches/$BRANCH_IN_URL" --jq .commit.sha)" ||
+  stop "Cannot find '$BRANCH' in $REPO. If it is new, push it first. Code from a fork runs only on GitHub."
 git fetch -q --prune origin
 git merge-base --is-ancestor origin/main "$SHA" ||
   stop "'$BRANCH' does not have the newest main in it. Rebase and push first."
@@ -37,6 +38,8 @@ trap 'exit 130' HUP INT TERM
 if [ -e "$CHECKOUT/.git" ]; then
   git -C "$CHECKOUT" checkout -q --force --detach "$SHA"
   git -C "$CHECKOUT" clean -ffdxq -e target
+elif [ -e "$CHECKOUT" ]; then
+  stop "$CHECKOUT is damaged. Delete it and start again."
 else
   git worktree prune
   git worktree add -q --detach "$CHECKOUT" "$SHA"
