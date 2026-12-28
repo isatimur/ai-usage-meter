@@ -11,6 +11,15 @@ scripts/build-app.sh        # SwiftUI app (needs Xcode and xcodegen)
 
 All tests must pass before you open a pull request.
 
+## Checks before a merge
+
+`main` needs three results: `rust`, `linux` and `macos`. GitHub runs the first two on Linux. The `macos` result can come from either place:
+
+- **GitHub:** the `app` job runs `scripts/check-macos.sh` on every pull request. When it passes or fails, the `macos-status` workflow reports it as `macos`. If the job gets no machine, nothing is reported: rerun it.
+- **A maintainer's Mac:** `scripts/ci-local.sh` runs the same script on the pushed commit, in a separate clean checkout, and reports `macos`. It is faster because it does not wait for a machine.
+
+The newest result counts. Read a red `app` job before you report a local pass over it. A pull request from a fork always waits for GitHub: `ci-local.sh` refuses its code, so that code never runs on a maintainer's Mac.
+
 ## Where things live
 
 - `crates/core/src` — parsers, cache, pricing, aggregation, limits, report.

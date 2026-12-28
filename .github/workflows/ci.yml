@@ -41,24 +41,7 @@ jobs:
           components: clippy
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
       - run: brew install xcodegen
-      - name: Build the app and pack the DMG (ad-hoc signed)
-        run: scripts/package.sh
-      - name: Swift unit tests
-        run: |
-          cd app
-          xcodebuild -project AIUsageMeter.xcodeproj -scheme AIUsageMeter -derivedDataPath ../target/xcode \
-            -destination "platform=macOS" CODE_SIGN_IDENTITY="-" test
-      - name: Swift unit tests (Intel slice, under Rosetta)
-        run: |
-          softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
-          cd app
-          xcodebuild -project AIUsageMeter.xcodeproj -scheme AIUsageMeter -derivedDataPath ../target/xcode \
-            -destination "platform=macOS,arch=x86_64" CODE_SIGN_IDENTITY="-" test
-      - name: Check the DMG and the universal binary
-        run: |
-          hdiutil verify dist/AIUsageMeter-*.dmg
-          lipo -archs target/xcode/Build/Products/Release/AIUsageMeter.app/Contents/MacOS/AIUsageMeter | tee /dev/stderr | grep -q x86_64
-          lipo -archs target/xcode/Build/Products/Release/AIUsageMeter.app/Contents/MacOS/AIUsageMeter | grep -q arm64
+      - name: Install Rosetta for the Intel tests
+        run: softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
+      - run: scripts/check-macos.sh
