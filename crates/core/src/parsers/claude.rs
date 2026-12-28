@@ -71,8 +71,8 @@ pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<Parse
 
     let Some(last_nl) = buf.iter().rposition(|b| *b == b'\n') else {
         return Ok(ParseOutput {
-            events: Vec::new(),
             next_offset: from_offset,
+            ..ParseOutput::default()
         });
     };
     let complete = &buf[..=last_nl];
@@ -85,6 +85,7 @@ pub fn parse_claude_file(path: &Path, from_offset: u64) -> std::io::Result<Parse
     Ok(ParseOutput {
         events,
         next_offset: from_offset + last_nl as u64 + 1,
+        fork: None,
     })
 }
 
@@ -103,7 +104,7 @@ impl super::FileSource for ClaudeSource {
         let out = parse_claude_file(path, from_offset)?;
         Ok(ParseOutput {
             events: dedupe(out.events),
-            next_offset: out.next_offset,
+            ..out
         })
     }
 }

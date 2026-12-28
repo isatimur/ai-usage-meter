@@ -9,9 +9,17 @@ pub use opencode::read_opencode;
 use crate::event::{Tool, UsageEvent};
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fork {
+    pub session: String,
+    pub parent: String,
+}
+
+#[derive(Default)]
 pub struct ParseOutput {
     pub events: Vec<UsageEvent>,
     pub next_offset: u64,
+    pub fork: Option<Fork>,
 }
 
 pub trait FileSource: Sync {

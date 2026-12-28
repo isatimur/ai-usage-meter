@@ -70,6 +70,55 @@ fn reads_zst_archive() {
 }
 
 #[test]
+fn a_forked_session_keeps_its_own_id() {
+    let dir = tmp("fork");
+    let path = dir.join("rollout-child.jsonl");
+    let child = r#"{"timestamp":"2026-11-10T09:00:00.000Z","type":"session_meta","payload":{"id":"child","forked_from_id":"t1","cwd":"/w/codex"}}"#;
+    let parent_meta_then_usage = std::fs::read_to_string(fixture("r1.jsonl")).unwrap();
+    std::fs::write(&path, format!("{child}\n{parent_meta_then_usage}")).unwrap();
+    let out = parse_codex_file(&path, 0).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(out.events.len(), 2);
+    assert!(out.events.iter().all(|e| e.session == "child"));
+    let fork = out.fork.unwrap();
+    assert_eq!((&*fork.session, &*fork.parent), ("child", "t1"));
+}
+
+#[test]
+fn a_repeated_count_before_its_record_counts_once() {
+    let dir = tmp("repeated");
+    let path = dir.join("rollout-repeated.jsonl");
+    let count = r#"{"timestamp":"2026-11-11T09:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":707},"last_token_usage":{"input_tokens":700,"output_tokens":7}}}}"#;
+    let empty_count = r#"{"timestamp":"2026-11-11T09:00:02.050Z","type":"event_msg","payload":{"type":"token_count","info":null}}"#;
+    let record = r#"{"timestamp":"2026-11-11T09:00:02.100Z","type":"token_usage_record","payload":{"response_id":"resp_9","usage":{"input_tokens":700,"output_tokens":7}}}"#;
+    std::fs::write(
+        &path,
+        format!("{count}\n{count}\n{empty_count}\n{record}\n"),
+    )
+    .unwrap();
+    let ev = parse_codex_file(&path, 0).unwrap().events;
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].dedup_key, "resp_9");
+}
+
+#[test]
+fn a_file_that_starts_to_write_records_keeps_its_older_counts() {
+    let dir = tmp("mixed");
+    let path = dir.join("rollout-mixed.jsonl");
+    let older_part = std::fs::read_to_string(fixture("r1.jsonl")).unwrap();
+    let record = r#"{"timestamp":"2026-11-11T09:00:02.000Z","type":"token_usage_record","payload":{"response_id":"resp_9","usage":{"input_tokens":700,"cached_input_tokens":0,"output_tokens":7,"total_tokens":707}}}"#;
+    let same_response = r#"{"timestamp":"2026-11-11T09:00:02.100Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":3857},"last_token_usage":{"input_tokens":700,"cached_input_tokens":0,"output_tokens":7,"total_tokens":707}}}}"#;
+    std::fs::write(&path, format!("{older_part}{record}\n{same_response}\n")).unwrap();
+    let ev = parse_codex_file(&path, 0).unwrap().events;
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(
+        ev.iter().map(|e| e.output).collect::<Vec<_>>(),
+        [100, 50, 7]
+    );
+}
+
+#[test]
 fn offset_parse_emits_only_new_lines_but_keeps_context() {
     let dir = tmp("offset");
     let path = dir.join("r.jsonl");

@@ -3,6 +3,7 @@ mod aggregate;
 mod budget;
 mod claude;
 mod codex;
+mod codex_cache;
 mod common;
 mod ffi;
 mod limits;

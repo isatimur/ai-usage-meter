@@ -1,7 +1,9 @@
-use super::ParseOutput;
+use super::{Fork, ParseOutput};
 use crate::{CostSource, Tool, UsageEvent};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -57,46 +59,85 @@ fn make_event(ctx: &Ctx, line: &Value, usage: &Value, key: String) -> Option<Usa
     })
 }
 
-pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
-    let raw = std::fs::read(path)?;
-    let is_zst = path.extension().is_some_and(|e| e == "zst");
-    let (data, from, zst_len) = if is_zst {
-        (zstd::decode_all(&raw[..])?, 0usize, Some(raw.len() as u64))
-    } else {
-        (raw, from_offset as usize, None)
-    };
+fn is_token_count(line: &Value) -> bool {
+    line.pointer("/payload/type").and_then(Value::as_str) == Some("token_count")
+}
 
-    let complete_len = match zst_len {
-        Some(_) => data.len(),
-        None => match data.iter().rposition(|b| *b == b'\n') {
-            Some(i) => i + 1,
-            None => {
-                return Ok(ParseOutput {
-                    events: Vec::new(),
-                    next_offset: from_offset,
-                });
-            }
-        },
-    };
-    let next_offset = zst_len.unwrap_or(complete_len as u64);
-
-    let mut relevant: Vec<(usize, Value)> = Vec::new();
-    let mut pos = 0usize;
-    for line in data[..complete_len].split(|b| *b == b'\n') {
-        let start = pos;
-        pos += line.len() + 1;
-        if line.is_empty() || !is_relevant(line) {
-            continue;
-        }
-        if let Ok(v) = serde_json::from_slice::<Value>(line) {
-            relevant.push((start, v));
-        }
-    }
-
-    let has_records = relevant
+fn end_of_token_counts(lines: &[(usize, Value)]) -> usize {
+    let Some(first_record) = lines
         .iter()
-        .any(|(_, v)| v.get("type").and_then(Value::as_str) == Some("token_usage_record"));
+        .position(|(_, v)| v.get("type").and_then(Value::as_str) == Some("token_usage_record"))
+    else {
+        return usize::MAX;
+    };
+    let (record_start, record) = &lines[first_record];
+    let total = |line: &Value| line.pointer("/payload/info/total_token_usage").cloned();
+    let counts = || {
+        lines[..first_record]
+            .iter()
+            .filter(|(_, v)| total(v).is_some())
+    };
+    let same_response = counts().next_back().filter(|(_, v)| {
+        v.pointer("/payload/info/last_token_usage") == record.pointer("/payload/usage")
+    });
+    same_response
+        .and_then(|(_, last)| counts().find(|(_, v)| total(v) == total(last)))
+        .map_or(*record_start, |(start, _)| *start)
+}
 
+fn is_usage_line(line: &Value) -> bool {
+    match line.get("type").and_then(Value::as_str) {
+        Some("session_meta" | "turn_context" | "token_usage_record") => true,
+        Some("event_msg") => is_token_count(line),
+        _ => false,
+    }
+}
+
+fn usage_lines(
+    mut reader: impl BufRead,
+    file_is_finished: bool,
+) -> std::io::Result<(Vec<(usize, Value)>, usize)> {
+    let mut lines = Vec::new();
+    let mut line = Vec::new();
+    let mut start = 0;
+    loop {
+        line.clear();
+        let len = reader.read_until(b'\n', &mut line)?;
+        let is_complete = line.ends_with(b"\n") || file_is_finished;
+        if len == 0 || !is_complete {
+            return Ok((lines, start));
+        }
+        if is_relevant(&line)
+            && let Ok(v) = serde_json::from_slice::<Value>(&line)
+            && is_usage_line(&v)
+        {
+            lines.push((start, v));
+        }
+        start += len;
+    }
+}
+
+pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseOutput> {
+    let file = File::open(path)?;
+    let is_zst = path.extension().is_some_and(|e| e == "zst");
+    let (relevant, from, next_offset) = if is_zst {
+        let compressed_len = file.metadata()?.len();
+        let (lines, _) = usage_lines(BufReader::new(zstd::Decoder::new(file)?), true)?;
+        (lines, 0, compressed_len)
+    } else {
+        let (lines, complete_len) = usage_lines(BufReader::new(file), false)?;
+        let next_offset = if complete_len == 0 {
+            from_offset
+        } else {
+            complete_len as u64
+        };
+        (lines, from_offset as usize, next_offset)
+    };
+
+    let token_counts_end = end_of_token_counts(&relevant);
+
+    let mut has_session_id = false;
+    let mut fork = None;
     let mut ctx = Ctx {
         session: path
             .file_name()
@@ -115,8 +156,16 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
         let payload = v.get("payload").unwrap_or(&Value::Null);
         match v.get("type").and_then(Value::as_str) {
             Some("session_meta") => {
-                if let Some(id) = payload.get("id").and_then(Value::as_str) {
+                if !has_session_id && let Some(id) = payload.get("id").and_then(Value::as_str) {
                     ctx.session = id.to_string();
+                    has_session_id = true;
+                    fork = payload
+                        .get("forked_from_id")
+                        .and_then(Value::as_str)
+                        .map(|parent| Fork {
+                            session: id.to_string(),
+                            parent: parent.to_string(),
+                        });
                 }
                 if let Some(cwd) = payload.get("cwd").and_then(Value::as_str) {
                     ctx.project = cwd.to_string();
@@ -130,10 +179,7 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
                     ctx.project = cwd.to_string();
                 }
             }
-            Some("event_msg")
-                if !has_records
-                    && payload.get("type").and_then(Value::as_str) == Some("token_count") =>
-            {
+            Some("event_msg") if *start < token_counts_end && is_token_count(v) => {
                 let Some(info) = payload.get("info").filter(|i| !i.is_null()) else {
                     continue;
                 };
@@ -170,6 +216,7 @@ pub fn parse_codex_file(path: &Path, from_offset: u64) -> std::io::Result<ParseO
     Ok(ParseOutput {
         events,
         next_offset,
+        fork,
     })
 }
 
@@ -180,11 +227,9 @@ fn collect_rollouts(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for path in entries.flatten().map(|e| e.path()) {
         if path.is_dir() {
             collect_rollouts(&path, out);
-        } else if path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"))
-        {
+        } else if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            n.starts_with("rollout-") && (n.ends_with(".jsonl") || n.ends_with(".jsonl.zst"))
+        }) {
             out.push(path);
         }
     }
@@ -209,15 +254,8 @@ impl super::FileSource for CodexSource {
 pub fn discover_codex_files(folder: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     collect_rollouts(&folder.join("sessions"), &mut files);
-    if let Ok(entries) = std::fs::read_dir(folder.join("archived_sessions")) {
-        files.extend(
-            entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.to_str().is_some_and(|s| s.ends_with(".jsonl.zst"))),
-        );
-    }
-    files.sort();
+    collect_rollouts(&folder.join("archived_sessions"), &mut files);
+    files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
     files
 }
 
