@@ -9,6 +9,7 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 - Fixed: a forked Codex session could be counted under its parent, or count twice.
 - Fixed: when a Codex update changed the format in the middle of a session file, the app lost the older part.
 - Fixed: the rough count of a Codex session without a file did not grow.
+- Fixed: a refresh could take minutes after a price change, because the app saved each priced message on its own. It now saves them together.
 - Fixed: the Settings window opened behind other windows. "Settings…" now always brings it to the front. While it is open, the app has a Dock icon and shows in ⌘-Tab, so you can find it. Both go away when you close it.
 - Fixed: the Homebrew command that the app copies did nothing when `brew update` failed, for example because of an old tap that no longer exists. The upgrade now runs anyway.
 

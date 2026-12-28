@@ -46,3 +46,38 @@ fn a_changed_price_reprices_events_already_in_the_cache() {
     cache.refresh(&home, &table(6e-6)).unwrap();
     assert_eq!(month_cost(&cache), after);
 }
+
+fn times_saved(db: &Path) -> u32 {
+    const CHANGE_COUNTER: std::ops::Range<usize> = 24..28;
+    let header = std::fs::read(db).unwrap();
+    u32::from_be_bytes(header[CHANGE_COUNTER].try_into().unwrap())
+}
+
+#[test]
+fn a_changed_price_saves_all_events_together() {
+    let home = std::env::temp_dir().join(format!("aium-reprice-many-{}", std::process::id()));
+    std::fs::remove_dir_all(&home).ok();
+    let dir = home.join(".claude/projects/-w-proj");
+    std::fs::create_dir_all(&dir).unwrap();
+    let lines: String = (0..200)
+        .map(|i| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"2026-11-10T10:00:00Z","sessionId":"s","cwd":"/p","message":{{"id":"m{i}","model":"claude-opus-4-5","usage":{{"input_tokens":1000,"output_tokens":0}}}}}}"#
+            ) + "\n"
+        })
+        .collect();
+    std::fs::write(dir.join("many.jsonl"), lines).unwrap();
+
+    let db = home.join("cache.db");
+    let mut cache = Cache::open(&db, "UTC").unwrap();
+    cache.refresh(&home, &table(3e-6)).unwrap();
+    let saved_before = times_saved(&db);
+    cache.refresh(&home, &table(6e-6)).unwrap();
+    let saves = times_saved(&db) - saved_before;
+
+    assert!((month_cost(&cache) - 1.2).abs() < 1e-9);
+    assert!(
+        (1..10).contains(&saves),
+        "the price change saved the file {saves} times"
+    );
+}

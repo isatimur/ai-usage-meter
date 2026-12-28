@@ -444,15 +444,18 @@ impl Cache {
             })?;
             rows.flatten().flatten().collect()
         };
-        for (rowid, mut ev) in pending {
-            prices.price(&mut ev);
-            if let Some(cost) = ev.cost_usd {
-                self.conn.execute(
-                    "UPDATE events SET cost_usd = ?1, cost_source = ?2 WHERE rowid = ?3",
-                    params![cost, ev.cost_source.as_str(), rowid],
-                )?;
+        let tx = self.conn.transaction()?;
+        {
+            let mut update =
+                tx.prepare("UPDATE events SET cost_usd = ?1, cost_source = ?2 WHERE rowid = ?3")?;
+            for (rowid, mut ev) in pending {
+                prices.price(&mut ev);
+                if let Some(cost) = ev.cost_usd {
+                    update.execute(params![cost, ev.cost_source.as_str(), rowid])?;
+                }
             }
         }
+        tx.commit()?;
         Ok(())
     }
 
