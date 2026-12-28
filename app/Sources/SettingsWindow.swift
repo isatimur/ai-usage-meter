@@ -6,18 +6,27 @@ final class SettingsWindow {
     static let shared = SettingsWindow()
 
     private(set) weak var window: NSWindow?
-    private var closeObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private let setPolicy: (NSApplication.ActivationPolicy) -> Void
+    private let bringForward: (NSWindow) -> Void
+    private let openTimeout: TimeInterval
 
-    init(setPolicy: @escaping (NSApplication.ActivationPolicy) -> Void = { NSApp.setActivationPolicy($0) }) {
+    init(
+        setPolicy: @escaping (NSApplication.ActivationPolicy) -> Void = { NSApp.setActivationPolicy($0) },
+        bringForward: @escaping (NSWindow) -> Void = SettingsWindow.putInFront,
+        openTimeout: TimeInterval = 2
+    ) {
         self.setPolicy = setPolicy
+        self.bringForward = bringForward
+        self.openTimeout = openTimeout
     }
 
     func show(open: () -> Void) {
         setPolicy(.regular)
         open()
-        bringToFront()
-        DispatchQueue.main.async { self.bringToFront() }
+        raise()
+        DispatchQueue.main.async { self.raise() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + openTimeout) { self.hideDockIconIfNothingOpened() }
     }
 
     func attach(_ newWindow: NSWindow) {
@@ -25,19 +34,36 @@ final class SettingsWindow {
         window = newWindow
         newWindow.collectionBehavior.remove(.canJoinAllSpaces)
         newWindow.collectionBehavior.insert(.moveToActiveSpace)
-        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
-        closeObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification, object: newWindow, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setPolicy(.accessory) }
-        }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = [
+            observe(NSWindow.willCloseNotification, of: newWindow) { $0.setPolicy(.accessory) },
+            observe(NSWindow.didBecomeKeyNotification, of: newWindow) { $0.setPolicy(.regular) },
+        ]
         setPolicy(.regular)
-        DispatchQueue.main.async { self.bringToFront() }
+        DispatchQueue.main.async { self.raise() }
     }
 
-    private func bringToFront() {
+    private func observe(
+        _ name: Notification.Name, of window: NSWindow, _ action: @escaping @MainActor (SettingsWindow) -> Void
+    ) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self { action(self) }
+            }
+        }
+    }
+
+    private func raise() {
+        if let window { bringForward(window) }
+    }
+
+    private func hideDockIconIfNothingOpened() {
+        if let window, window.isVisible || window.isMiniaturized { return }
+        setPolicy(.accessory)
+    }
+
+    private static func putInFront(_ window: NSWindow) {
         NSApp.activate(ignoringOtherApps: true)
-        guard let window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()

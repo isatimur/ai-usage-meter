@@ -1,9 +1,11 @@
+import SwiftUI
 import XCTest
 @testable import AIUsageMeter
 
 @MainActor
 final class SettingsWindowTests: XCTestCase {
     private var policies: [NSApplication.ActivationPolicy] = []
+    private var raised: [NSWindow] = []
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(
@@ -13,47 +15,84 @@ final class SettingsWindowTests: XCTestCase {
         return window
     }
 
-    private func makeSettings() -> SettingsWindow {
-        SettingsWindow { self.policies.append($0) }
+    private func makeSettings(openTimeout: TimeInterval = 60) -> SettingsWindow {
+        SettingsWindow(
+            setPolicy: { self.policies.append($0) },
+            bringForward: { self.raised.append($0) },
+            openTimeout: openTimeout)
     }
 
-    func testShowOpensTheWindowAndPutsItOnScreen() {
+    private func runMainQueue(for seconds: TimeInterval = 0.05) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    func testAWindowThatAppearsAfterTheClickComesToTheFront() {
         let settings = makeSettings()
         let window = makeWindow()
-        settings.show { settings.attach(window) }
-        XCTAssertTrue(window.isVisible)
+        settings.show {}
+        runMainQueue()
+        XCTAssertTrue(raised.isEmpty)
+        settings.attach(window)
+        runMainQueue()
+        XCTAssertTrue(raised.last === window)
         XCTAssertEqual(policies.last, .regular)
-        window.close()
     }
 
-    func testShowBringsAnOpenWindowBackToTheFront() {
+    func testAnOpenWindowComesToTheFrontOnTheNextClick() {
         let settings = makeSettings()
         let window = makeWindow()
         settings.attach(window)
-        window.orderOut(nil)
+        runMainQueue()
+        raised = []
         settings.show {}
-        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(raised.last === window)
+    }
+
+    func testTheRealWindowIsFoundThroughItsContent() {
+        let window = makeWindow()
+        window.contentView = NSHostingView(rootView: Color.clear.background(SettingsWindowReader()))
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertTrue(SettingsWindow.shared.window === window)
+        runMainQueue()
         window.close()
     }
 
     func testTheWindowComesToTheSpaceInUse() {
         let settings = makeSettings()
         let window = makeWindow()
+        window.collectionBehavior = [.canJoinAllSpaces]
         settings.attach(window)
         XCTAssertTrue(window.collectionBehavior.contains(.moveToActiveSpace))
-        XCTAssertEqual(window.level, .normal)
-        window.close()
+        XCTAssertFalse(window.collectionBehavior.contains(.canJoinAllSpaces))
     }
 
-    func testTheDockIconGoesAwayWithTheWindowAndComesBack() {
+    func testTheDockIconGoesAwayWithTheWindowAndComesBackWithoutTheButton() {
         let settings = makeSettings()
         let window = makeWindow()
         settings.attach(window)
         window.close()
         XCTAssertEqual(policies.last, .accessory)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        XCTAssertEqual(policies.last, .regular)
+    }
+
+    func testAnOldWindowNoLongerChangesTheDockIcon() {
+        let settings = makeSettings()
+        let old = makeWindow()
+        let new = makeWindow()
+        settings.attach(old)
+        settings.attach(new)
+        old.close()
+        XCTAssertEqual(policies.last, .regular)
+        new.close()
+        XCTAssertEqual(policies.last, .accessory)
+    }
+
+    func testTheDockIconGoesAwayWhenNoWindowOpens() {
+        let settings = makeSettings(openTimeout: 0.05)
         settings.show {}
         XCTAssertEqual(policies.last, .regular)
-        window.close()
+        runMainQueue(for: 0.3)
         XCTAssertEqual(policies.last, .accessory)
     }
 }
