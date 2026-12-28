@@ -7,7 +7,8 @@
 A macOS menu-bar app that shows what your AI coding tools cost and how much of your plan limits you have used.
 
 - **Tools:** Claude Code, Codex, OpenCode. OpenRouter key usage is optional.
-- **Views:** today, 7 days, month. Totals by tool, model and project. A session list with live sessions.
+- **Views:** today, 7 days, month. Totals by tool, model and project, and by account if you have several. A session list with live sessions.
+- **Several accounts:** add the folder of a second Claude Code or Codex login to see its cost on its own line. See [Several accounts](#several-accounts).
 - **History stays:** Claude Code deletes its logs after 30 days by default. What the app has already read stays in its own cache, so a deleted log does not remove its usage from your totals. The app cannot recover logs that Claude Code deleted before the app read them.
 - **Plan limits:** the 5-hour and weekly windows for Claude and Codex (opt-in; read the [warning on unofficial endpoints](#plan-limits-use-unofficial-endpoints) first).
 - **Forecast:** under each limit bar, "at this pace the limit runs out in 1 h 49 min, before the reset", shown only when you are on pace to run out. It is a straight-line estimate.
@@ -58,7 +59,7 @@ The command-line tool: `cargo install --path crates/cli` (binary `aium`).
 ## Command line and status line
 
 ```sh
-aium summary --range week            # table by tool, model and project
+aium summary --range week            # table by tool, account (if several), model and project
 aium summary --range month --json    # the same data as JSON
 aium summary --oneline               # today $4.21 · claude $3.10 · codex $1.11
 ```
@@ -105,6 +106,30 @@ The JSON has these fields: `schema_version`, `source`, `captured_at_ms`, `stale`
 | 2 | Usage error or other failure |
 
 The output is still printed for codes 10, 11 and 20.
+
+## Several accounts
+
+Claude Code and Codex can keep a second login in its own folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). Add that folder in Settings, under Accounts, and give it a name. The popover and `aium summary` then show the cost of each account.
+
+The list is in `~/Library/Application Support/ai-usage-meter/accounts.json`. You can also write it by hand:
+
+```json
+{
+  "accounts": [
+    { "tool": "Claude", "name": "Personal", "folder": "~/.claude" },
+    { "tool": "Claude", "name": "Work", "folder": "~/.claude-work" }
+  ]
+}
+```
+
+- `tool` is `Claude` or `Codex`. The app always reads the default folders, `~/.claude` and `~/.codex`. List one only to give it a name.
+- The logs do not say which login wrote them. The folder is the account. If you use two logins in one folder, the app cannot tell them apart.
+- A message that is in two folders counts once, for the account that the app read first.
+- An entry that the app cannot use, or a folder that it cannot read, shows a line in the popover. The other accounts still work.
+- Totals and the budget cover all accounts. Plan limits are not split by account: the app reads the default login. If you use `aium statusline`, Claude limits come from the account that ran it last.
+- If `~/.claude` or `~/.codex` is a link to a folder in the list, its new usage goes to that account. Usage that the app counted before you added the folder stays with the default account. While the list has an error, the app does not read a linked default folder. It reads it after you repair the list.
+- If you remove an account, the usage that the app already counted stays, under the path of its folder.
+- The app never switches an account.
 
 ## Event hooks
 
@@ -153,6 +178,7 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 |---|---|
 | `~/.claude/projects/**/*.jsonl` | Claude Code token usage |
 | `~/.codex/` sessions and state | Codex token usage |
+| The same usage files in each account folder you add | Token usage of that account |
 | OpenCode local database | OpenCode token usage |
 | Keychain item "Claude Code-credentials" (read by running `/usr/bin/security`, every 5 minutes) | Claude plan limits (opt-in) |
 | `~/.codex/auth.json` | Codex plan limits (opt-in) |
@@ -162,7 +188,7 @@ The app lands in `target/xcode/Build/Products/Release/AIUsageMeter.app`. Local b
 | `api.github.com`, latest release of this project (public, no login), once a day, or again after an hour if it fails | New version line (opt-in) |
 | Process list (`ps`, `lsof`), only when you click a session | Find the terminal that runs that session |
 
-The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once per limits poll (every 5 minutes). The app holds them in memory and never writes them to disk or logs them. The app also writes: the Obsidian note to the folder you choose, and its own cache.
+The Claude and Codex login tokens are sent only to Anthropic and OpenAI, once per limits poll (every 5 minutes). The app holds them in memory and never writes them to disk or logs them. The app also writes: the Obsidian note to the folder you choose, your list of accounts, and its own cache.
 
 ## Plan limits use unofficial endpoints
 

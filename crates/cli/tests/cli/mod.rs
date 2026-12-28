@@ -51,6 +51,73 @@ fn table_output_lists_the_tool() {
     assert!(text.contains("claude-opus-4-5"), "{text}");
 }
 
+fn write_accounts(home: &Path, body: &str) {
+    let data = home.join(".ai-usage-meter");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("accounts.json"), body).unwrap();
+}
+
+#[test]
+fn accounts_get_their_own_section_and_json() {
+    let home = fixture_home("accounts");
+    write_accounts(
+        &home,
+        r#"{"accounts":[{"tool":"Claude","name":"Work","folder":"~/.claude-work"}]}"#,
+    );
+    let work = home.join(".claude-work/projects/-work-proj");
+    std::fs::create_dir_all(&work).unwrap();
+    let line = r#"{"type":"assistant","timestamp":"2026-11-10T10:00:00Z","sessionId":"w","cwd":"/p","message":{"id":"work-1","model":"claude-opus-4-5","usage":{"input_tokens":1,"output_tokens":300}}}"#;
+    std::fs::write(work.join("w.jsonl"), format!("{line}\n")).unwrap();
+    let out = run(&home, &["--range", "month"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("By account:"), "{text}");
+    assert!(text.contains("Claude · Default"), "{text}");
+    assert!(text.contains("Claude · Work"), "{text}");
+
+    let out = run(&home, &["--json", "--range", "month"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["by_account"]["Claude · Default"]["output"], 45);
+    assert_eq!(v["by_account"]["Claude · Work"]["output"], 300);
+    assert_eq!(v["total"]["output"], 345);
+}
+
+#[test]
+fn a_relative_home_still_finds_the_accounts() {
+    let home = fixture_home("relative-home");
+    write_accounts(
+        &home,
+        r#"{"accounts":[{"tool":"Claude","name":"Me","folder":"~/.claude"}]}"#,
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_aium"))
+        .current_dir(home.parent().unwrap())
+        .args(["summary", "--home"])
+        .arg(home.file_name().unwrap())
+        .args(["--tz", "UTC", "--now", "2026-11-10T12:00:00Z"])
+        .args(["--json", "--range", "month"])
+        .output()
+        .unwrap();
+    assert!(out.stderr.is_empty(), "{:?}", out);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["total"]["output"], 45);
+}
+
+#[test]
+fn one_account_prints_no_account_section() {
+    let home = fixture_home("one-account");
+    let out = run(&home, &["--range", "month"]);
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("By account"));
+}
+
+#[test]
+fn a_broken_accounts_file_is_reported_and_usage_still_works() {
+    let home = fixture_home("broken-accounts");
+    write_accounts(&home, "{ not json");
+    let out = run(&home, &["--range", "month"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("claude-opus-4-5"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("accounts.json"));
+}
+
 #[test]
 fn unknown_range_fails() {
     let home = fixture_home("badrange");

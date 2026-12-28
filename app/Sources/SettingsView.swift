@@ -44,9 +44,19 @@ struct SettingsView: View {
     @State private var plannedChanges: [PrivacyChange] = []
     @State private var confirmDisable = false
     @State private var fixMessage: String?
+    @StateObject private var accountEditor: AccountEditor
+
+    init(model: UsageModel) {
+        self.model = model
+        _accountEditor = StateObject(wrappedValue: AccountEditor { model.refreshAfterChange() })
+    }
 
     var body: some View {
         Form {
+            Section("Accounts") {
+                AccountRows(editor: accountEditor)
+            }
+            .onAppear { accountEditor.load() }
             Section("OpenRouter") {
                 SecureField("API key", text: $openRouterKey)
                     .onSubmit(saveKey)

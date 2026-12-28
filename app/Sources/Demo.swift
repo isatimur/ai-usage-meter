@@ -33,6 +33,7 @@ enum Demo {
         let summary = """
         {"total":\(totals(900_000, 84.2, 9)),
          "by_tool":{"Claude":\(totals(640_000, 61.5, 6)),"Codex":\(totals(260_000, 22.7, 3))},
+         "by_account":{"Claude · Personal":\(totals(390_000, 38.1, 4)),"Claude · Work":\(totals(250_000, 23.4, 2)),"Codex":\(totals(260_000, 22.7, 3))},
          "by_model":{"claude-opus-5-5":\(totals(380_000, 38.1, 4)),"claude-sonnet-5-5":\(totals(260_000, 23.4, 3)),"gpt-5-codex":\(totals(260_000, 22.7, 3))},
          "by_project":{"web-app":\(totals(420_000, 40.3, 4)),"mobile-client":\(totals(300_000, 27.9, 3)),"docs-site":\(totals(180_000, 16.0, 2))},
          "by_day":[\(days)],"cost_incomplete":false}

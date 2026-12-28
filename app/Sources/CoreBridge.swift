@@ -58,6 +58,28 @@ struct Summary: Decodable {
     let costIncomplete: Bool
     let cacheSavedUsd: Double?
     let cacheSavedIncomplete: Bool?
+    let byAccount: [String: Totals]?
+}
+
+struct UsageAccount: Decodable, Equatable, Identifiable {
+    let tool: String
+    let name: String
+    let folder: String
+    let isDefault: Bool
+    let found: Bool
+    let problem: String?
+
+    var id: String { [tool, folder, name].joined(separator: "\n") }
+    var shortFolder: String { (folder as NSString).abbreviatingWithTildeInPath }
+}
+
+struct RefreshResult: Decodable {
+    let accountProblems: [String]
+}
+
+struct UsageAccountList: Decodable {
+    let accounts: [UsageAccount]
+    let fileProblems: [String]
 }
 
 struct SessionInfo: Decodable, Identifiable {
@@ -212,8 +234,21 @@ enum CoreBridge {
         return try decoder.decode(T.self, from: data)
     }
 
-    static func refresh(home: String) throws {
-        _ = try call { aium_refresh(home) }
+    @discardableResult
+    static func refresh(home: String) throws -> RefreshResult {
+        try decode(try call { aium_refresh(home) })
+    }
+
+    static func accounts(home: String) throws -> UsageAccountList {
+        try decode(try call { aium_accounts(home) })
+    }
+
+    static func addAccount(home: String, tool: String, name: String, folder: String) throws -> UsageAccountList {
+        try decode(try call { aium_add_account(home, tool, name, folder) })
+    }
+
+    static func removeAccount(home: String, tool: String, folder: String) throws -> UsageAccountList {
+        try decode(try call { aium_remove_account(home, tool, folder) })
     }
 
     static func summary(_ range: UsageRange) throws -> Summary {

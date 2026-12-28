@@ -11,6 +11,7 @@ final class UsageModel: ObservableObject {
     @Published var isRefreshing = false
     @Published var hasScanned = false
     @Published var lastError: String?
+    @Published var accountProblems: [String] = []
     @Published var lastRefresh: Date?
     @Published var openRouter: KeyUsage?
     @Published var openRouterError: String?
@@ -187,6 +188,13 @@ final class UsageModel: ObservableObject {
         }
     }
 
+    private var refreshAgain = false
+
+    func refreshAfterChange() {
+        refreshAgain = isRefreshing
+        refresh()
+    }
+
     func refresh() {
         guard !isRefreshing else { return }
         if CommandLine.arguments.contains("--demo") {
@@ -201,15 +209,15 @@ final class UsageModel: ObservableObject {
         isRefreshing = true
         let key = Keychain.get(Self.openRouterKeyAccount)
         Task.detached {
-            let result: Result<([UsageRange: Summary], [UsageRange: [SessionInfo]]), Error> = Result {
-                try CoreBridge.refresh(home: NSHomeDirectory())
+            let result: Result<([UsageRange: Summary], [UsageRange: [SessionInfo]], [String]), Error> = Result {
+                let refreshed = try CoreBridge.refresh(home: NSHomeDirectory())
                 var all: [UsageRange: Summary] = [:]
                 var lists: [UsageRange: [SessionInfo]] = [:]
                 for range in UsageRange.allCases {
                     all[range] = try CoreBridge.summary(range)
                     lists[range] = try CoreBridge.sessions(range)
                 }
-                return (all, lists)
+                return (all, lists, refreshed.accountProblems)
             }
             let (usage, usageError): (KeyUsage?, String?) = {
                 guard let key, !key.isEmpty else { return (nil, nil) }
@@ -218,7 +226,8 @@ final class UsageModel: ObservableObject {
             }()
             await MainActor.run {
                 switch result {
-                case .success(let (all, lists)):
+                case .success(let (all, lists, problems)):
+                    self.accountProblems = problems
                     self.summaries = all
                     self.sessions = lists
                     self.hasScanned = true
@@ -236,6 +245,10 @@ final class UsageModel: ObservableObject {
                 self.openRouterError = usageError
                 self.isRefreshing = false
                 self.writeSnapshotIfRequested()
+                if self.refreshAgain {
+                    self.refreshAgain = false
+                    self.refresh()
+                }
             }
         }
     }
@@ -258,6 +271,12 @@ final class UsageModel: ObservableObject {
                 PrivacyRows(findings: (try? CoreBridge.privacy()) ?? [])
             }
             .padding(16).frame(width: 460)
+            host = NSHostingView(rootView: AnyView(rows))
+        } else if ProcessInfo.processInfo.environment["AIUM_SNAPSHOT_VIEW"] == "accounts" {
+            let editor = AccountEditor {}
+            editor.load()
+            let rows = VStack(alignment: .leading, spacing: 10) { AccountRows(editor: editor) }
+                .padding(16).frame(width: 460)
             host = NSHostingView(rootView: AnyView(rows))
         } else {
             host = NSHostingView(rootView: AnyView(PopoverView(model: self)))

@@ -1,3 +1,4 @@
+mod accounts;
 mod aggregate;
 mod budget;
 mod cache;
@@ -15,13 +16,18 @@ mod status;
 mod statusline;
 mod update;
 
+pub use accounts::{
+    Account, UsableAccounts, add as add_account, load as load_accounts,
+    load_usable as load_usable_accounts, remove as remove_account, with_default_accounts,
+};
 pub use aggregate::{Range, SessionInfo, Summary, Totals, attach_cache_savings};
 pub use budget::{BudgetForecast, BudgetStatus, forecast as forecast_budget};
 pub use cache::{Cache, RefreshStats};
 pub use event::{CostSource, Tool, UsageEvent};
 pub use ffi::{
-    aium_claude_capture, aium_daily_note, aium_free, aium_limits, aium_openrouter_key_usage,
-    aium_refresh, aium_sessions, aium_summary, aium_update_for,
+    aium_accounts, aium_add_account, aium_claude_capture, aium_daily_note, aium_free, aium_limits,
+    aium_openrouter_key_usage, aium_refresh, aium_remove_account, aium_sessions, aium_summary,
+    aium_update_for,
 };
 pub use limits::{
     CLAUDE_BASE, CODEX_BASE, LimitWindow, LimitsError, ToolLimits, fetch_claude_with,
