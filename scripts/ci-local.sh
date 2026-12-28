@@ -1,43 +1,49 @@
 #!/bin/sh
 set -e
-cd "$(dirname "$0")/.."
+cd "$(git rev-parse --show-toplevel)"
 
 REPO="isatimur/ai-usage-meter"
-CHECKOUT="${AIUM_CI_DIR:-$HOME/Library/Caches/ai-usage-meter-ci}"
+CHECKOUT="$HOME/Library/Caches/ai-usage-meter-ci"
 LOCK="$CHECKOUT.lock"
 LOG="$CHECKOUT.log"
-SHA="$(git rev-parse HEAD)"
+BRANCH="${1:-$(git branch --show-current)}"
+
+stop() {
+  echo "$1" >&2
+  exit 2
+}
 
 report() {
   gh api "repos/$REPO/statuses/$SHA" -f state="$1" -f context=macos -f description="$2" >/dev/null
 }
 
-git fetch -q origin
-if [ -z "$(git branch -r --contains "$SHA" --list 'origin/*')" ]; then
-  echo "Commit $SHA is not on a branch of $REPO. Push it first. Code from a fork runs only on GitHub." >&2
-  exit 2
+[ -n "$BRANCH" ] || stop "Name a branch: scripts/ci-local.sh BRANCH"
+SHA="$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha 2>/dev/null)" ||
+  stop "$REPO has no branch '$BRANCH'. Push it first. Code from a fork runs only on GitHub."
+git fetch -q --prune origin
+git merge-base --is-ancestor origin/main "$SHA" ||
+  stop "'$BRANCH' does not have the newest main in it. Rebase and push first."
+if [ -z "$1" ] && [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+  stop "Your newest commit is not on GitHub. Push it first."
 fi
-if [ -n "$(git status --porcelain)" ]; then
-  echo "Note: this checks commit $SHA. Your uncommitted changes are not in it."
+if [ -z "$1" ] && [ -n "$(git status --porcelain)" ]; then
+  echo "Note: your uncommitted changes are not checked."
 fi
 
-if ! mkdir "$LOCK" 2>/dev/null; then
-  echo "Another run is active. If it is not, delete $LOCK." >&2
-  exit 2
-fi
+mkdir "$LOCK" 2>/dev/null || stop "Another run is active. If it is not, delete $LOCK."
 trap 'rmdir "$LOCK"' EXIT
-trap 'report error "Stopped on a local Mac"; exit 130' INT TERM
+trap 'exit 130' HUP INT TERM
 
 if [ -e "$CHECKOUT/.git" ]; then
   git -C "$CHECKOUT" checkout -q --force --detach "$SHA"
   git -C "$CHECKOUT" clean -ffdxq -e target
 else
+  git worktree prune
   git worktree add -q --detach "$CHECKOUT" "$SHA"
 fi
 
 START="$(date +%s)"
-report pending "Running on a local Mac"
-echo "Checking $SHA. Log: $LOG"
+echo "Checking $BRANCH at $SHA. Log: $LOG"
 if nice "$CHECKOUT/scripts/check-macos.sh" >"$LOG" 2>&1; then
   SECONDS_USED="$(($(date +%s) - START))"
   grep -E '^==>|^test result: ok\. [1-9]|TEST SUCCEEDED' "$LOG"

@@ -16,9 +16,11 @@ All tests must pass before you open a pull request.
 `main` needs three results: `rust`, `linux` and `macos`. GitHub runs the first two on Linux. The `macos` result can come from either place:
 
 - **GitHub:** the `app` job runs `scripts/check-macos.sh` on every pull request. When it passes or fails, the `macos-status` workflow reports it as `macos`. If the job gets no machine, nothing is reported: rerun it.
-- **A maintainer's Mac:** `scripts/ci-local.sh` runs the same script on the pushed commit, in a separate clean checkout, and reports `macos`. It is faster because it does not wait for a machine.
+- **A maintainer's Mac:** `scripts/ci-local.sh BRANCH` runs the same script on the newest pushed commit of that branch, in a separate checkout, and reports `macos`. Without a name it takes the current branch. It is faster because it does not wait for a machine. The branch must have the newest `main` in it.
 
-The newest result counts. Read a red `app` job before you report a local pass over it. A pull request from a fork always waits for GitHub: `ci-local.sh` refuses its code, so that code never runs on a maintainer's Mac.
+The newest result counts. Read a red `app` job before you report a local pass over it.
+
+A pull request from a fork always waits for GitHub. `ci-local.sh` checks only branches of this repository. But if you check out a fork's code, its copy of the script can do anything. So do not check out a fork on your Mac to run it, and start `ci-local.sh` from your own branch or from `main`.
 
 ## Where things live
 
