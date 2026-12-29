@@ -4,6 +4,10 @@ All notable changes go here. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## [Unreleased]
 
+- Added: prices for Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.3 Astra and other new models. Their past usage had no cost and now gets one.
+- Changed: `gpt-5.6-sol` and `gpt-5.6` cost $5 input and $30 output per million tokens again, because OpenAI ended the lower price on November 30. The app has one price per model, so usage from August 21 to November 30 now shows a cost that is too high. A few other models also changed price. LiteLLM no longer has a price for some rarely used ones, so new usage of those has no cost.
+- Changed: the app keeps only the price fields it reads, so it is smaller and `aium` starts faster.
+
 ## [0.1.13] - 2026-12-28
 
 - Added: cost per account. If you use a second Claude Code or Codex login in its own folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), add that folder in Settings, under Accounts. The popover, `aium summary` and the JSON field `by_account` then show each account. With one account, the popover and the table look the same, and `by_account` is empty. Usage that the app already counted belongs to the default account. The app reads only the usage files in the folder (for Codex, also its `state_5.sqlite`): no login and no email. Plan limits are not split by account yet.

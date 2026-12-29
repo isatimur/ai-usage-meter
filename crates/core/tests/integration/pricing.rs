@@ -311,6 +311,84 @@ fn override_without_tier_keys_drops_the_tier() {
     approx(priced(&t, e), 200_000.0 * 0.2e-6);
 }
 
+#[derive(Debug, PartialEq)]
+struct PerMillion {
+    input: f64,
+    cache_read: f64,
+    write_5m: f64,
+    output: f64,
+}
+
+fn per_million(t: &PriceTable, model: &str, prompt: u64) -> PerMillion {
+    let cost = |set: &dyn Fn(&mut UsageEvent)| {
+        let mut e = ev(model);
+        set(&mut e);
+        t.price(&mut e);
+        let usd = e
+            .cost_usd
+            .unwrap_or_else(|| panic!("{model} should be priced"));
+        usd / prompt as f64 * 1e6
+    };
+    let rounded = |usd: f64| (usd * 1e6).round() / 1e6;
+    let input = cost(&|e| e.input = prompt);
+    let input_and_output = cost(&|e| {
+        e.input = prompt;
+        e.output = prompt;
+    });
+    PerMillion {
+        input: rounded(input),
+        cache_read: rounded(cost(&|e| e.cache_read = prompt)),
+        write_5m: rounded(cost(&|e| e.cache_write_5m = prompt)),
+        output: rounded(input_and_output - input),
+    }
+}
+
+#[test]
+fn bundled_table_has_the_published_prices_of_current_models() {
+    let t = PriceTable::bundled();
+    for (model, prompt, input, cache_read, write_5m, output) in [
+        ("claude-opus-5-6", 1_000, 4.0, 0.2, 5.0, 20.0),
+        ("claude-sonnet-5-6", 1_000, 2.0, 0.1, 2.5, 10.0),
+        ("claude-haiku-5-5", 1_000, 0.1, 0.01, 0.125, 0.5),
+        ("claude-haiku-5-5", 101_000, 0.5, 0.05, 0.625, 2.5),
+        ("gpt-6.3-astra", 1_000, 8.0, 0.4, 10.0, 40.0),
+        ("gpt-6.3-astra", 273_000, 16.0, 0.8, 20.0, 60.0),
+        ("gpt-6.2-astra", 1_000, 8.0, 0.4, 10.0, 40.0),
+        ("gpt-6.2-astra", 273_000, 16.0, 0.8, 20.0, 60.0),
+        ("gpt-6.2-sol", 1_000, 2.0, 0.1, 2.5, 10.0),
+        ("gpt-6.2-sol", 273_000, 4.0, 0.2, 5.0, 15.0),
+        ("gpt-5.6-sol", 1_000, 5.0, 0.5, 6.25, 30.0),
+        ("gpt-5.6-sol", 273_000, 10.0, 1.0, 12.5, 45.0),
+    ] {
+        let published = PerMillion {
+            input,
+            cache_read,
+            write_5m,
+            output,
+        };
+        assert_eq!(
+            per_million(&t, model, prompt),
+            published,
+            "{model} with a prompt of {prompt} tokens"
+        );
+    }
+}
+
+#[test]
+fn bundled_table_has_the_published_one_hour_cache_write_prices() {
+    let t = PriceTable::bundled();
+    for (model, written, usd) in [
+        ("claude-opus-5-6", 1_000_000, 8.0),
+        ("claude-sonnet-5-6", 1_000_000, 4.0),
+        ("claude-haiku-5-5", 100_000, 0.02),
+        ("claude-haiku-5-5", 1_000_000, 1.0),
+    ] {
+        let mut e = ev(model);
+        e.cache_write_1h = written;
+        approx(priced(&t, e), usd);
+    }
+}
+
 #[test]
 fn bundled_table_prices_a_real_model() {
     let t = PriceTable::bundled();

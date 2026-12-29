@@ -36,7 +36,7 @@ For a tool that keeps usage in files that grow (for example JSONL logs):
 2. Create `crates/core/src/parsers/<tool>.rs`. Implement the `FileSource` trait from `parsers/mod.rs`: `tool`, `discover(folder)` and `parse(path, from_offset)`. `folder` is the folder of one account, for example `~/.claude`. Follow `claude.rs`. In `accounts.rs`, add the default folder to `default_folder` and the names of the logs to `log_locations`. Without a default folder, the cache never reads the tool.
 3. List your source in `file_sources()` in `parsers/mod.rs`. The cache does the rest: offsets, dedup, pricing, aggregation.
 4. Add synthetic fixtures and tests in `crates/core/tests`. Never use real logs.
-5. Add price entries if the models are missing.
+5. If prices are missing, run `scripts/update-prices.sh`. It takes the newest LiteLLM list and replaces the whole file, so do not edit prices by hand. Then check the changed prices on the provider's page.
 6. Document what the parser reads in the README table.
 
 A tool that keeps usage in a database (OpenCode) or needs extra clean-up (the Codex thread fallback) does not fit the trait. Add a named step to `Cache::refresh` instead.
